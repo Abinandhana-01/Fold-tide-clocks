@@ -1298,17 +1298,17 @@
   function drawBackground() {
     const { w, h, cx, cy } = layout;
 
-    // Deep maritime gradient
-    const bg = ctx.createRadialGradient(cx, cy * 0.9, 40, cx, cy, Math.max(w, h) * 0.72);
-    bg.addColorStop(0, "#143444");
-    bg.addColorStop(0.48, "#0c222e");
-    bg.addColorStop(1, "#061117");
+    // Deep forest-green archival desk gradient
+    const bg = ctx.createRadialGradient(cx, cy * 0.9, 40, cx, cy, Math.max(w, h) * 0.78);
+    bg.addColorStop(0, "#1d3f31");
+    bg.addColorStop(0.5, "#132a20");
+    bg.addColorStop(1, "#091510");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle rising caustics waves along bottom horizon
+    // Subtle gilt contour waves along bottom horizon
     ctx.save();
-    ctx.globalAlpha = 0.09;
+    ctx.globalAlpha = 0.085;
     for (let band = 0; band < 3; band++) {
       ctx.beginPath();
       const baseY = h * (0.76 + band * 0.08);
@@ -1321,16 +1321,16 @@
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      ctx.fillStyle = band === 0 ? "#4de0d8" : "#258796";
+      ctx.fillStyle = band === 0 ? "#d2ad5a" : "#408069";
       ctx.fill();
     }
     ctx.restore();
 
-    // Subtle compass rose rings behind the chart
+    // Subtle gold compass rose rings behind the chart
     ctx.save();
     ctx.translate(cx, cy);
     const roseR = Math.min(layout.boardW, layout.boardH) * 0.62;
-    ctx.strokeStyle = "rgba(224, 184, 107, 0.1)";
+    ctx.strokeStyle = "rgba(210, 173, 90, 0.16)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(0, 0, roseR, 0, TAU);
@@ -1352,11 +1352,11 @@
     }
     ctx.restore();
 
-    // Ambient floating sea motes
+    // Ambient warm gold dust motes
     for (const b of state.ambientBubbles) {
       const bx = b.x * w + Math.sin(b.drift) * 14;
       const by = b.y * h;
-      ctx.fillStyle = `rgba(142, 238, 232, ${b.alpha})`;
+      ctx.fillStyle = `rgba(240, 215, 147, ${b.alpha * 0.8})`;
       ctx.beginPath();
       ctx.arc(bx, by, b.r, 0, TAU);
       ctx.fill();
@@ -1372,20 +1372,20 @@
 
     ctx.save();
 
-    // Stationary half of the chart
+    // Stationary cream-paper half of the chart
     ctx.beginPath();
     if (state.axis === "v") {
-      roundRectPath(ctx, cx, cy - hh, hw, hh * 2, 24, [0, 24, 24, 0]);
+      roundRectPath(ctx, cx, cy - hh, hw, hh * 2, 22, [0, 22, 22, 0]);
     } else {
-      roundRectPath(ctx, cx - hw, cy, hw * 2, hh, 24, [0, 0, 24, 24]);
+      roundRectPath(ctx, cx - hw, cy, hw * 2, hh, 22, [0, 0, 22, 22]);
     }
-    ctx.fillStyle = "rgba(13, 34, 46, 0.52)";
+    ctx.fillStyle = "rgba(245, 237, 217, 0.14)";
     ctx.fill();
-    ctx.strokeStyle = "rgba(224, 184, 107, 0.28)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(210, 173, 90, 0.45)";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Folding flap half of the chart (with 3D foreshortening)
+    // Folding paper flap half of the chart (with 3D foreshortening)
     ctx.save();
     ctx.beginPath();
     if (state.axis === "v") {
@@ -1397,8 +1397,8 @@
         cy - hh,
         Math.abs(flapW),
         hh * 2,
-        24,
-        cosT >= 0 ? [24, 0, 0, 24] : [0, 24, 24, 0]
+        22,
+        cosT >= 0 ? [22, 0, 0, 22] : [0, 22, 22, 0]
       );
     } else {
       const flapH = hh * cosT;
@@ -1409,19 +1409,19 @@
         yStart,
         hw * 2,
         Math.abs(flapH),
-        24,
-        cosT >= 0 ? [24, 24, 0, 0] : [0, 0, 24, 24]
+        22,
+        cosT >= 0 ? [22, 22, 0, 0] : [0, 0, 22, 22]
       );
     }
     const shade = Math.sin(p * Math.PI);
     ctx.fillStyle =
       cosT >= 0
-        ? `rgba(${Math.round(13 + shade * 18)}, ${Math.round(36 + shade * 24)}, ${Math.round(48 + shade * 24)}, 0.56)`
-        : `rgba(22, 62, 74, ${0.42 + shade * 0.22})`;
+        ? `rgba(245, 237, 217, ${0.15 + shade * 0.08})`
+        : `rgba(210, 173, 90, ${0.18 + shade * 0.12})`;
     ctx.fill();
     ctx.strokeStyle =
-      p > 0.1 ? "rgba(77, 224, 216, 0.55)" : "rgba(224, 184, 107, 0.28)";
-    ctx.lineWidth = p > 0.1 ? 2 : 1.5;
+      p > 0.1 ? "rgba(240, 215, 147, 0.78)" : "rgba(210, 173, 90, 0.45)";
+    ctx.lineWidth = p > 0.1 ? 2.2 : 1.6;
     ctx.stroke();
     ctx.restore();
 

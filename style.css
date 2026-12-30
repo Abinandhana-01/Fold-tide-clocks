@@ -1,16 +1,24 @@
 :root {
-  --bg-deep: #07131a;
-  --bg-mid: #0e2430;
-  --brass: #e0b86b;
-  --brass-bright: #f7dfa0;
-  --brass-dark: #936b2a;
-  --aqua: #4de0d8;
-  --aqua-soft: rgba(77, 224, 216, 0.22);
-  --ivory: #f4f1e6;
-  --muted: #9cb4be;
-  --panel-bg: rgba(9, 25, 34, 0.72);
-  --panel-border: rgba(224, 184, 107, 0.34);
-  --shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  --bg-deep: #0b1913;
+  --bg-mid: #142c22;
+  --bg-soft: #1d3d30;
+  --cream: #f5edd9;
+  --cream-mid: #eadcc0;
+  --cream-dark: #d9c69e;
+  --ink: #221c14;
+  --ink-soft: #544530;
+  --brass: #d2ad5a;
+  --brass-bright: #f0d793;
+  --brass-dark: #94712a;
+  --aqua: #6fd3bd;
+  --aqua-soft: rgba(111, 211, 189, 0.2);
+  --ivory: #f6efe0;
+  --muted: #b8c2b7;
+  --panel-bg: rgba(12, 29, 22, 0.84);
+  --panel-border: rgba(210, 173, 90, 0.42);
+  --shadow: 0 22px 58px rgba(4, 11, 8, 0.58);
+  --font-display: "Cinzel", "Georgia", "Palatino Linotype", serif;
+  --font-body: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 * {
@@ -25,9 +33,9 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 42%, var(--bg-mid) 0%, var(--bg-deep) 78%);
+  background: radial-gradient(circle at 50% 42%, var(--bg-soft) 0%, var(--bg-mid) 44%, var(--bg-deep) 85%);
   color: var(--ivory);
-  font-family: "Georgia", "Palatino Linotype", "Book Antiqua", serif;
+  font-family: var(--font-body);
   user-select: none;
 }
 
@@ -100,10 +108,11 @@ body {
 }
 
 .hud-level-name {
-  font-family: "Georgia", "Palatino Linotype", serif;
+  font-family: var(--font-display);
   font-size: 14px !important;
-  color: var(--brass-bright) !important;
-  letter-spacing: 0.02em;
+  font-weight: 700 !important;
+  color: var(--cream) !important;
+  letter-spacing: 0.04em;
 }
 
 .hud-lives {
@@ -115,40 +124,40 @@ body {
 
 .life-pip {
   font-size: 15px;
-  color: rgba(156, 180, 190, 0.28);
+  color: rgba(184, 194, 183, 0.26);
   transition: transform 0.2s ease, color 0.2s ease, text-shadow 0.2s ease;
 }
 
 .life-pip.active {
-  color: #f06d5b;
-  text-shadow: 0 0 8px rgba(240, 109, 91, 0.55);
+  color: #dc6b59;
+  text-shadow: 0 0 8px rgba(220, 107, 89, 0.48);
 }
 
 .hud-clock-readout {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   font-weight: 700;
-  color: var(--ivory);
+  color: var(--cream);
   font-variant-numeric: tabular-nums;
   min-width: 42px;
 }
 
 .route-pill.status-ready {
-  border-color: rgba(77, 224, 216, 0.65);
+  border-color: rgba(111, 211, 189, 0.65);
 }
 
 .route-pill.status-verified {
-  border-color: rgba(247, 223, 160, 0.85);
+  border-color: rgba(240, 215, 147, 0.9);
 }
 
 .route-pill.status-warn {
-  border-color: rgba(240, 145, 92, 0.72);
+  border-color: rgba(224, 154, 96, 0.72);
 }
 
 .route-status-text {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ivory);
   white-space: nowrap;
 }
@@ -162,11 +171,11 @@ body {
 }
 
 .route-pill.status-warn .route-status-text {
-  color: #f4a472;
+  color: #ebb07d;
 }
 
 .hud-label {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -174,10 +183,10 @@ body {
 }
 
 .hud-value {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   font-weight: 700;
-  color: var(--ivory);
+  color: var(--cream);
   font-variant-numeric: tabular-nums;
 }
 
@@ -198,17 +207,17 @@ body {
   flex: 1;
   height: 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(245, 237, 217, 0.1);
   overflow: hidden;
-  border: 1px solid rgba(77, 224, 216, 0.25);
+  border: 1px solid rgba(210, 173, 90, 0.35);
 }
 
 .tide-bar-fill {
   height: 100%;
   width: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #27a7b8 0%, #4de0d8 65%, #f7dfa0 100%);
-  box-shadow: 0 0 12px rgba(77, 224, 216, 0.55);
+  background: linear-gradient(90deg, #3b9987 0%, #6fd3bd 52%, #f0d793 100%);
+  box-shadow: 0 0 12px rgba(210, 173, 90, 0.42);
   transition: width 0.08s linear;
 }
 
@@ -312,32 +321,32 @@ body {
   border-radius: 999px;
   border: 1px solid var(--panel-border);
   background: var(--panel-bg);
-  color: var(--ivory);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--cream);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
   cursor: pointer;
   backdrop-filter: blur(8px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 8px 22px rgba(4, 11, 8, 0.38);
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
 .check-btn {
-  border-color: rgba(77, 224, 216, 0.5);
+  border-color: rgba(111, 211, 189, 0.55);
   color: var(--aqua);
 }
 
 .check-btn:hover {
   transform: translateY(-2px);
   border-color: var(--aqua);
-  background: rgba(77, 224, 216, 0.16);
+  background: rgba(111, 211, 189, 0.16);
 }
 
 .restart-btn:hover {
   transform: translateY(-2px);
   border-color: var(--brass-bright);
-  background: rgba(224, 184, 107, 0.16);
+  background: rgba(210, 173, 90, 0.18);
 }
 
 .check-btn:active,
@@ -351,16 +360,16 @@ body {
   gap: 10px;
   padding: 12px 26px;
   border-radius: 999px;
-  border: 1px solid rgba(247, 223, 160, 0.65);
-  background: linear-gradient(135deg, rgba(22, 61, 74, 0.92), rgba(11, 33, 44, 0.95));
+  border: 1px solid rgba(240, 215, 147, 0.72);
+  background: linear-gradient(135deg, #1d3f31, #0f241c);
   color: var(--brass-bright);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
   cursor: pointer;
   pointer-events: auto;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(77, 224, 216, 0.18);
+  box-shadow: 0 10px 28px rgba(4, 11, 8, 0.45), inset 0 0 0 1px rgba(210, 173, 90, 0.2);
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
@@ -413,50 +422,60 @@ kbd {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 50%, rgba(8, 24, 33, 0.38), rgba(4, 12, 18, 0.72));
-  backdrop-filter: blur(5px);
+  background: radial-gradient(circle at 50% 50%, rgba(12, 29, 22, 0.45), rgba(6, 15, 11, 0.78));
+  backdrop-filter: blur(6px);
   z-index: 20;
 }
 
 .overlay-card {
-  width: min(460px, 100%);
-  padding: 34px 32px 30px;
-  border-radius: 22px;
+  width: min(470px, 100%);
+  padding: 36px 34px 30px;
+  border-radius: 20px;
   text-align: center;
-  background: linear-gradient(165deg, rgba(14, 36, 48, 0.94), rgba(7, 20, 28, 0.96));
-  border: 1px solid rgba(224, 184, 107, 0.45);
-  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 242, 206, 0.15);
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255, 252, 244, 0.6), transparent 55%),
+    linear-gradient(160deg, var(--cream) 0%, var(--cream-mid) 62%, var(--cream-dark) 100%);
+  color: var(--ink);
+  border: 2px solid var(--brass);
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 6px rgba(245, 237, 217, 0.55),
+    inset 0 0 0 7px rgba(148, 113, 42, 0.34);
 }
 
 .crest-line {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 11px;
+  font-family: var(--font-body);
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.24em;
-  color: var(--aqua);
+  color: var(--brass-dark);
   margin-bottom: 10px;
 }
 
 .game-title {
-  font-size: clamp(32px, 5vw, 44px);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5vw, 42px);
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--brass-bright);
-  text-shadow: 0 4px 20px rgba(224, 184, 107, 0.25);
+  letter-spacing: 0.04em;
+  color: #163026;
+  text-shadow: 0 2px 10px rgba(210, 173, 90, 0.28);
   margin-bottom: 12px;
 }
 
 .overlay-title {
-  font-size: clamp(26px, 4vw, 34px);
-  color: var(--brass-bright);
+  font-family: var(--font-display);
+  font-size: clamp(24px, 4vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #163026;
   margin-bottom: 12px;
 }
 
 .game-subtitle {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
-  line-height: 1.55;
-  color: var(--muted);
+  line-height: 1.58;
+  color: var(--ink-soft);
   margin-bottom: 22px;
 }
 
@@ -468,11 +487,11 @@ kbd {
   padding: 14px 16px;
   margin-bottom: 24px;
   border-radius: 14px;
-  background: rgba(5, 16, 23, 0.55);
-  border: 1px solid rgba(224, 184, 107, 0.18);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: rgba(255, 250, 240, 0.62);
+  border: 1px solid rgba(148, 113, 42, 0.32);
+  font-family: var(--font-body);
   font-size: 13px;
-  color: var(--ivory);
+  color: var(--ink);
 }
 
 .legend-item {
@@ -489,18 +508,18 @@ kbd {
 }
 
 .legend-dot.full {
-  background: var(--brass-bright);
-  box-shadow: 0 0 10px rgba(247, 223, 160, 0.7);
+  background: var(--brass);
+  box-shadow: 0 0 8px rgba(148, 113, 42, 0.55);
 }
 
 .legend-dot.dry {
-  border: 2px dashed rgba(156, 180, 190, 0.85);
+  border: 2px dashed rgba(84, 69, 48, 0.72);
   background: transparent;
 }
 
 .legend-dot.combo {
-  background: var(--aqua);
-  box-shadow: 0 0 10px rgba(77, 224, 216, 0.75);
+  background: #1d6f5c;
+  box-shadow: 0 0 8px rgba(29, 111, 92, 0.45);
 }
 
 .stats-row {
@@ -516,23 +535,23 @@ kbd {
   gap: 4px;
   padding: 12px 10px;
   border-radius: 12px;
-  background: rgba(5, 16, 23, 0.55);
-  border: 1px solid rgba(224, 184, 107, 0.22);
+  background: rgba(255, 250, 240, 0.62);
+  border: 1px solid rgba(148, 113, 42, 0.3);
 }
 
 .stat-label {
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: var(--brass);
+  color: var(--brass-dark);
 }
 
 .stat-value {
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-display);
   font-size: 20px;
   font-weight: 700;
-  color: var(--ivory);
+  color: #163026;
   font-variant-numeric: tabular-nums;
 }
 
@@ -544,23 +563,24 @@ kbd {
 }
 
 .primary-btn {
-  padding: 13px 32px;
+  padding: 13px 30px;
   border-radius: 999px;
-  border: 1px solid rgba(247, 223, 160, 0.85);
-  background: linear-gradient(135deg, #e0b86b 0%, #b88937 100%);
-  color: #102029;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  border: 1px solid #8a6823;
+  background: linear-gradient(135deg, #1b3d30 0%, #10261e 100%);
+  color: var(--brass-bright);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(224, 184, 107, 0.28);
-  transition: transform 0.15s ease, filter 0.15s ease;
+  box-shadow: 0 10px 24px rgba(16, 38, 30, 0.32), inset 0 0 0 1px rgba(240, 215, 147, 0.28);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
 }
 
 .primary-btn:hover {
   transform: translateY(-2px);
-  filter: brightness(1.07);
+  filter: brightness(1.1);
+  box-shadow: 0 14px 28px rgba(16, 38, 30, 0.4), inset 0 0 0 1px rgba(240, 215, 147, 0.55);
 }
 
 .primary-btn:active {
@@ -568,22 +588,23 @@ kbd {
 }
 
 .secondary-btn {
-  padding: 13px 24px;
+  padding: 13px 22px;
   border-radius: 999px;
-  border: 1px solid var(--panel-border);
-  background: rgba(11, 31, 41, 0.8);
-  color: var(--ivory);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  border: 1px solid rgba(148, 113, 42, 0.55);
+  background: rgba(255, 250, 240, 0.72);
+  color: #20372d;
+  font-family: var(--font-display);
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .secondary-btn:hover {
   transform: translateY(-2px);
-  border-color: var(--aqua);
+  border-color: #1b3d30;
+  background: #fffaf0;
 }
 
 /* Paper Atlas Folio Overlay */
@@ -648,10 +669,11 @@ kbd {
 }
 
 .atlas-title {
+  font-family: var(--font-display);
   font-size: clamp(28px, 4vw, 36px);
   font-weight: 700;
-  color: #211810;
-  letter-spacing: 0.02em;
+  color: #163026;
+  letter-spacing: 0.04em;
 }
 
 .atlas-progress-wrap {
@@ -806,11 +828,13 @@ kbd {
 }
 
 .atlas-card-name {
-  font-size: 19px;
+  font-family: var(--font-display);
+  font-size: 18px;
   font-weight: 700;
-  color: #1e160f;
+  letter-spacing: 0.02em;
+  color: #163026;
   margin-bottom: 6px;
-  line-height: 1.2;
+  line-height: 1.24;
 }
 
 .atlas-card.locked .atlas-card-name {
