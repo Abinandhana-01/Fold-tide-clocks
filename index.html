@@ -38,6 +38,14 @@
           <span class="hud-label">DELIVERIES</span>
           <span id="hud-deliveries" class="hud-value">0 / 2</span>
         </div>
+        <div id="hud-courier-pill" class="hud-pill hidden" title="Courier Deliveries Completed">
+          <span class="hud-label">COURIER</span>
+          <span id="hud-courier-progress" class="hud-value">0 / 3</span>
+        </div>
+        <div class="hud-pill" title="Current Score">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
         <div class="hud-tide-wrap" title="Tide Clock Remaining">
           <span class="hud-label">TIDE</span>
           <span id="hud-tide-clock" class="hud-clock-readout">00:55</span>
@@ -52,6 +60,9 @@
       </div>
 
       <div class="hud-group hud-actions">
+        <button id="btn-menu" class="icon-btn" type="button" title="Main Menu" aria-label="Return to Main Menu">
+          &#8962;
+        </button>
         <button id="btn-atlas" class="icon-btn" type="button" title="Paper Atlas (A)" aria-label="Open Paper Atlas">
           &#128214;
         </button>
@@ -161,6 +172,7 @@
           <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
           <button id="btn-open-atlas-pause" class="secondary-btn" type="button">PAPER ATLAS</button>
           <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+          <button id="btn-menu-pause" class="secondary-btn" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>
@@ -187,6 +199,7 @@
         <div class="btn-row">
           <button id="btn-next" class="primary-btn" type="button">NEXT CHART</button>
           <button id="btn-open-atlas-clear" class="secondary-btn" type="button">PAPER ATLAS</button>
+          <button id="btn-menu-clear" class="secondary-btn" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>
@@ -204,6 +217,7 @@
           <button id="btn-retry-level" class="primary-btn" type="button">RETRY CHART</button>
           <button id="btn-open-atlas-over" class="secondary-btn" type="button">PAPER ATLAS</button>
           <button id="btn-restart-game" class="secondary-btn" type="button">NEW VOYAGE</button>
+          <button id="btn-menu-over" class="secondary-btn" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>

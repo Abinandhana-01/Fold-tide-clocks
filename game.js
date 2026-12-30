@@ -76,6 +76,9 @@
   const hudLevelName = document.getElementById("hud-level-name");
   const hudLives = document.getElementById("hud-lives");
   const hudDeliveries = document.getElementById("hud-deliveries");
+  const hudCourierPill = document.getElementById("hud-courier-pill");
+  const hudCourierProgress = document.getElementById("hud-courier-progress");
+  const hudScore = document.getElementById("hud-score");
   const hudTideClock = document.getElementById("hud-tide-clock");
   const hudTideFill = document.getElementById("hud-tide-fill");
   const hudRoutePill = document.getElementById("hud-route-pill");
@@ -89,6 +92,7 @@
   const foldLabel = document.getElementById("fold-label");
   const btnCheckRoute = document.getElementById("btn-check-route");
   const btnPause = document.getElementById("btn-pause");
+  const btnMenu = document.getElementById("btn-menu");
   const btnMute = document.getElementById("btn-mute");
   const muteIcon = document.getElementById("mute-icon");
   const btnRestart = document.getElementById("btn-restart");
@@ -103,13 +107,16 @@
   const btnResume = document.getElementById("btn-resume");
   const btnOpenAtlasPause = document.getElementById("btn-open-atlas-pause");
   const btnRestartPause = document.getElementById("btn-restart-pause");
+  const btnMenuPause = document.getElementById("btn-menu-pause");
   const atlasGrid = document.getElementById("atlas-grid");
   const atlasProgressText = document.getElementById("atlas-progress-text");
   const btnCloseAtlas = document.getElementById("btn-close-atlas");
   const btnAtlasReset = document.getElementById("btn-atlas-reset");
   const btnOpenAtlasTitle = document.getElementById("btn-open-atlas-title");
   const btnOpenAtlasClear = document.getElementById("btn-open-atlas-clear");
+  const btnMenuClear = document.getElementById("btn-menu-clear");
   const btnOpenAtlasOver = document.getElementById("btn-open-atlas-over");
+  const btnMenuOver = document.getElementById("btn-menu-over");
   const clearTitle = document.getElementById("clear-title");
   const clearScore = document.getElementById("clear-score");
   const clearBonus = document.getElementById("clear-bonus");
@@ -668,6 +675,8 @@
       overlayClear.classList.remove("hidden");
     } else if (target === "over") {
       overlayOver.classList.remove("hidden");
+    } else if (target === "paused") {
+      overlayPause.classList.remove("hidden");
     }
   }
 
@@ -1114,6 +1123,18 @@
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
+  }
+
+  function returnToTitle() {
+    state.mode = "title";
+    state.courier.active = false;
+    overlayTitle.classList.remove("hidden");
+    overlayAtlas.classList.add("hidden");
+    overlayPause.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    hudTop.classList.add("hidden");
+    hudBottom.classList.add("hidden");
   }
 
   function retryCurrentLevel() {
@@ -1646,6 +1667,10 @@
   btnRestartGame.addEventListener("click", startNewGame);
   btnPause.addEventListener("click", togglePause);
   btnResume.addEventListener("click", togglePause);
+  btnMenu.addEventListener("click", returnToTitle);
+  btnMenuPause.addEventListener("click", returnToTitle);
+  btnMenuClear.addEventListener("click", returnToTitle);
+  btnMenuOver.addEventListener("click", returnToTitle);
   btnOpenAtlasPause.addEventListener("click", () => {
     overlayPause.classList.add("hidden");
     openAtlas("paused");
@@ -1676,6 +1701,9 @@
     hudChapterTag.textContent = `CHAPTER ${toRoman(state.level)}`;
     hudLevelName.textContent = state.chartName || `Chart ${state.level}`;
     hudDeliveries.textContent = `${Math.min(lockedCount, goalCount)} / ${goalCount}`;
+    hudCourierProgress.textContent = `${state.routeDeliveriesCompleted} / ${state.deliveryGoalCount}`;
+    hudCourierPill.classList.toggle("hidden", state.deliveryGoalCount === 0);
+    hudScore.textContent = state.score.toLocaleString();
     hudTideClock.textContent = formatClock(state.timeLeft);
 
     const pips = hudLives.querySelectorAll(".life-pip");
