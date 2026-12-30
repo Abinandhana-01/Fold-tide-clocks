@@ -102,6 +102,7 @@
   const overlayAtlas = document.getElementById("overlay-atlas");
   const overlayPause = document.getElementById("overlay-pause");
   const overlayClear = document.getElementById("overlay-clear");
+  const overlayVictory = document.getElementById("overlay-victory");
   const overlayOver = document.getElementById("overlay-over");
   const pauseSubtitle = document.getElementById("pause-subtitle");
   const btnResume = document.getElementById("btn-resume");
@@ -115,6 +116,10 @@
   const btnOpenAtlasTitle = document.getElementById("btn-open-atlas-title");
   const btnOpenAtlasClear = document.getElementById("btn-open-atlas-clear");
   const btnMenuClear = document.getElementById("btn-menu-clear");
+  const btnNewVoyage = document.getElementById("btn-new-voyage");
+  const btnOpenAtlasVictory = document.getElementById("btn-open-atlas-victory");
+  const btnMenuVictory = document.getElementById("btn-menu-victory");
+  const victoryScore = document.getElementById("victory-score");
   const btnOpenAtlasOver = document.getElementById("btn-open-atlas-over");
   const btnMenuOver = document.getElementById("btn-menu-over");
   const clearTitle = document.getElementById("clear-title");
@@ -660,6 +665,7 @@
     renderAtlasCards();
     overlayTitle.classList.add("hidden");
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overlayOver.classList.add("hidden");
     overlayAtlas.classList.remove("hidden");
     audio.playFold(false);
@@ -673,6 +679,8 @@
       overlayTitle.classList.remove("hidden");
     } else if (target === "clear") {
       overlayClear.classList.remove("hidden");
+    } else if (target === "victory") {
+      overlayVictory.classList.remove("hidden");
     } else if (target === "over") {
       overlayOver.classList.remove("hidden");
     } else if (target === "paused") {
@@ -688,6 +696,7 @@
     overlayTitle.classList.add("hidden");
     overlayAtlas.classList.add("hidden");
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
@@ -698,7 +707,7 @@
   // Game State
   // ---------------------------------------------------------
   const state = {
-    mode: "title", // 'title' | 'atlas' | 'paused' | 'playing' | 'clear' | 'over'
+    mode: "title", // 'title' | 'atlas' | 'paused' | 'playing' | 'clear' | 'victory' | 'over'
     level: 1,
     lives: 3,
     maxLives: 3,
@@ -1120,6 +1129,7 @@
     overlayTitle.classList.add("hidden");
     overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
@@ -1132,6 +1142,7 @@
     overlayAtlas.classList.add("hidden");
     overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.add("hidden");
     hudBottom.classList.add("hidden");
@@ -1143,6 +1154,7 @@
     loadLevel(state.level);
     overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
@@ -1209,12 +1221,14 @@
     state.mode = "playing";
     loadLevel(state.level + 1);
     overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
   }
 
   function triggerLevelClear() {
-    state.mode = "clear";
+    const finalChart = state.level >= ATLAS_COUNT;
+    state.mode = finalChart ? "victory" : "clear";
     markChapterCompleted(state.level);
     const tideBonus = Math.round(state.timeLeft * 12);
     const foldBonus = Math.max(0, 150 - state.foldsThisLevel * 18);
@@ -1224,18 +1238,24 @@
     clearScore.textContent = String(state.score);
     clearBonus.textContent = `+${tideBonus + foldBonus}`;
     clearFolds.textContent = String(state.foldsThisLevel);
+    victoryScore.textContent = state.score.toLocaleString();
 
     audio.playLevelClear();
     updateHUD();
     setTimeout(() => {
       if (state.mode === "clear") {
         overlayClear.classList.remove("hidden");
+      } else if (state.mode === "victory") {
+        overlayVictory.classList.remove("hidden");
       }
     }, 450);
   }
 
   function triggerGameOver() {
     state.mode = "over";
+    overlayPause.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
     overLevel.textContent = String(state.level);
     overScore.textContent = String(state.score);
     overlayOver.classList.remove("hidden");
@@ -1681,6 +1701,9 @@
   btnOpenAtlasTitle.addEventListener("click", () => openAtlas("title"));
   btnOpenAtlasClear.addEventListener("click", () => openAtlas("clear"));
   btnOpenAtlasOver.addEventListener("click", () => openAtlas("over"));
+  btnNewVoyage.addEventListener("click", startNewGame);
+  btnOpenAtlasVictory.addEventListener("click", () => openAtlas("victory"));
+  btnMenuVictory.addEventListener("click", returnToTitle);
   btnCloseAtlas.addEventListener("click", closeAtlas);
   btnAtlasReset.addEventListener("click", resetAtlasProgress);
   btnFold.addEventListener("click", toggleFold);
