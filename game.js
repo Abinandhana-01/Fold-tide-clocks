@@ -249,6 +249,32 @@
       noise.connect(filter).connect(gain).connect(ac.destination);
       noise.start(now);
     },
+    playTear() {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const dur = 0.34;
+      const bufferSize = Math.floor(ac.sampleRate * dur);
+      const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        const envelope = Math.pow(1 - i / bufferSize, 1.8);
+        data[i] = (Math.random() * 2 - 1) * envelope;
+      }
+
+      const noise = ac.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ac.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = 0.8;
+      filter.frequency.setValueAtTime(1700, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + dur);
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      noise.connect(filter).connect(gain).connect(ac.destination);
+      noise.start(now);
+    },
     playTransfer() {
       const ac = this.ensure();
       if (!ac) return;
@@ -890,6 +916,20 @@
     };
   }
 
+  function getCourierPosition() {
+    if (!state.courier.active || state.courier.path.length < 2) return null;
+    const distance = state.courier.distance;
+    const segment = Math.min(Math.floor(distance), state.courier.path.length - 2);
+    const progress = clamp(distance - segment, 0, 1);
+    const from = state.courier.path[segment];
+    const to = state.courier.path[segment + 1];
+    return {
+      x: GRID_X + (from.col + 0.5 + (to.col - from.col) * progress) * TILE_SIZE,
+      y: GRID_Y + (from.row + 0.5 + (to.row - from.row) * progress) * TILE_SIZE,
+      angle: Math.atan2(to.row - from.row, to.col - from.col),
+    };
+  }
+
   function dispatchCourier() {
     if (
       state.mode !== "playing" ||
@@ -915,6 +955,7 @@
       active: true,
       path: state.validDeliveryPath.map(({ col, row }) => ({ col, row })),
       distance: 0,
+      trailElapsed: 0,
     };
     audio.playTransfer();
   }
@@ -952,14 +993,20 @@
     if (state.courier.active) return true;
     if (!tile.broken) {
       tile.rotationCount += 1;
+      let tore = false;
       if (tile.feature === "fragile" && tile.rotationCount >= 2) {
         tile.broken = true;
         tile.connections = 0;
+        const point = getDeliveryTileCenter(tile);
+        addRipple(point.x, point.y, "rgba(240, 130, 95, 0.8)");
+        spawnPaperShreds(point.x, point.y);
+        audio.playTear();
+        tore = true;
       } else {
         tile.connections = rotateTileConnections(tile.connections, direction);
       }
       state.deliveryRouteComplete = updateDeliveryConnections();
-      audio.playFold();
+      if (!tore) audio.playFold(direction > 0);
     }
     return true;
   }
@@ -1352,6 +1399,29 @@
     }
   }
 
+  function spawnPaperShreds(x, y, count = 18) {
+    const colors = ["#f6efe0", "#eadcc0", "#d9c69e"];
+    for (let i = 0; i < count; i++) {
+      const angle = (TAU * i) / count + (Math.random() - 0.5) * 0.5;
+      const speed = 45 + Math.random() * 125;
+      const life = 0.65 + Math.random() * 0.45;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 35,
+        w: 4 + Math.random() * 8,
+        h: 5 + Math.random() * 9,
+        rotation: Math.random() * TAU,
+        spin: (Math.random() - 0.5) * 15,
+        life,
+        maxLife: life,
+        color: colors[i % colors.length],
+        paper: true,
+      });
+    }
+  }
+
   function addRipple(x, y, color) {
     state.ripples.push({
       x,
@@ -1671,6 +1741,12 @@
 
     if (state.courier.active) {
       state.courier.distance += dt * 4;
+      state.courier.trailElapsed += dt;
+      if (state.courier.trailElapsed >= 0.1) {
+        state.courier.trailElapsed -= 0.1;
+        const position = getCourierPosition();
+        if (position) spawnBurst(position.x, position.y, "#6fd3bd", 3);
+      }
       if (state.courier.distance >= state.courier.path.length - 1) {
         completeCourierDelivery();
       }
@@ -1723,7 +1799,7 @@
       const p = state.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.confetti) {
+      if (p.confetti || p.paper) {
         p.vy += 220 * dt;
         p.vx *= 0.99;
         p.rotation += p.spin * dt;
@@ -1997,6 +2073,8 @@
     ctx.stroke();
     ctx.restore();
 
+    drawPaperTexture(cx - hw, cy - hh, hw * 2, hh * 2);
+
     // Subtle grid route path overlay (when defined for the chart)
     if (state.routes && state.routes.length > 0) {
       drawRoutePath();
@@ -2045,6 +2123,33 @@
     }
     ctx.restore();
 
+    ctx.restore();
+  }
+
+  function drawPaperTexture(x, y, width, height) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255, 248, 224, 0.09)";
+    ctx.lineWidth = 0.7;
+
+    for (let i = 0; i < 72; i++) {
+      const grainX = x + ((i * 137) % width);
+      const grainY = y + ((i * 83) % height);
+      const grainLength = 6 + (i % 5) * 3;
+      ctx.beginPath();
+      ctx.moveTo(grainX, grainY);
+      ctx.lineTo(grainX + grainLength, grainY + Math.sin(i * 1.7) * 1.3);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "rgba(255, 248, 224, 0.11)";
+    for (let i = 0; i < 45; i++) {
+      const dotX = x + ((i * 59 + 17) % width);
+      const dotY = y + ((i * 97 + 31) % height);
+      ctx.fillRect(dotX, dotY, 1.2, 1.2);
+    }
     ctx.restore();
   }
 
@@ -2228,19 +2333,12 @@
   }
 
   function drawCourier() {
-    if (!state.courier.active || state.courier.path.length < 2) return;
-
-    const distance = state.courier.distance;
-    const segment = Math.min(Math.floor(distance), state.courier.path.length - 2);
-    const progress = distance - segment;
-    const from = state.courier.path[segment];
-    const to = state.courier.path[segment + 1];
-    const x = GRID_X + (from.col + 0.5 + (to.col - from.col) * progress) * TILE_SIZE;
-    const y = GRID_Y + (from.row + 0.5 + (to.row - from.row) * progress) * TILE_SIZE;
+    const position = getCourierPosition();
+    if (!position) return;
 
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.sin(state.elapsed * 8) * 0.06);
+    ctx.translate(position.x, position.y);
+    ctx.rotate(position.angle + Math.sin(state.elapsed * 8) * 0.06);
     ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
     ctx.shadowBlur = 10;
     ctx.fillStyle = "#f0d793";
@@ -2544,10 +2642,19 @@
       ctx.save();
       ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
       ctx.fillStyle = p.color;
-      if (p.confetti) {
+      if (p.confetti || p.paper) {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rotation);
-        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        if (p.paper) {
+          ctx.beginPath();
+          ctx.moveTo(-p.w / 2, -p.h / 2);
+          ctx.lineTo(p.w / 2, 0);
+          ctx.lineTo(-p.w / 2, p.h / 2);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
       } else {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, TAU);
