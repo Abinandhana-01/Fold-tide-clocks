@@ -66,6 +66,9 @@
         <button id="btn-atlas" class="icon-btn" type="button" title="Paper Atlas (A)" aria-label="Open Paper Atlas">
           &#128214;
         </button>
+        <button id="btn-help" class="icon-btn" type="button" title="How to Play" aria-label="How to Play">
+          ?
+        </button>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
           <span id="mute-icon">&#128266;</span>
         </button>
@@ -130,6 +133,37 @@
         <div class="btn-row">
           <button id="btn-play" class="primary-btn" type="button">BEGIN TIDE</button>
           <button id="btn-open-atlas-title" class="secondary-btn" type="button">PAPER ATLAS</button>
+          <button id="btn-help-title" class="secondary-btn" type="button">HOW TO PLAY</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- How to Play Guide -->
+    <section id="overlay-howto" class="overlay hidden" aria-labelledby="howto-title">
+      <div class="overlay-card howto-card">
+        <div class="crest-line">FIELD GUIDE</div>
+        <h2 id="howto-title" class="overlay-title">How to Play</h2>
+        <div class="howto-grid">
+          <section class="howto-section">
+            <h3>Fold Tide Clocks</h3>
+            <p>Fold the chart to flood dry clocks. Click a lit clock when its hand enters the gold arc to lock it and score.</p>
+            <p><kbd>SPACE</kbd> fold · <kbd>V</kbd>/<kbd>H</kbd> choose crease · <kbd>C</kbd> check route</p>
+          </section>
+          <section class="howto-section">
+            <h3>Delivery Tiles · Chart III</h3>
+            <p>Rotate tiles to connect matching openings from START to DELIVERY. Click rotates clockwise; right-click rotates counterclockwise. Click DELIVERY to send the courier along the connected path.</p>
+          </section>
+          <section class="howto-section">
+            <h3>Special Charts</h3>
+            <p>Chart IV tiles break after two turns; broken tiles no longer connect. Chart V clockwork tiles rotate automatically every three seconds.</p>
+          </section>
+          <section class="howto-section">
+            <h3>Voyage Controls</h3>
+            <p>Watch lives, tide, score, and courier progress in the HUD. A delivered parcel earns 250 points. Pause with <kbd>P</kbd>; restart with <kbd>R</kbd>; open the Paper Atlas with <kbd>A</kbd>.</p>
+          </section>
+        </div>
+        <div class="btn-row">
+          <button id="btn-close-howto" class="primary-btn" type="button">BACK TO GAME</button>
         </div>
       </div>
     </section>
@@ -172,6 +206,7 @@
           <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
           <button id="btn-open-atlas-pause" class="secondary-btn" type="button">PAPER ATLAS</button>
           <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+          <button id="btn-help-pause" class="secondary-btn" type="button">HOW TO PLAY</button>
           <button id="btn-menu-pause" class="secondary-btn" type="button">MAIN MENU</button>
         </div>
       </div>

@@ -99,6 +99,7 @@
   const btnAtlas = document.getElementById("btn-atlas");
 
   const overlayTitle = document.getElementById("overlay-title");
+  const overlayHowTo = document.getElementById("overlay-howto");
   const overlayAtlas = document.getElementById("overlay-atlas");
   const overlayPause = document.getElementById("overlay-pause");
   const overlayClear = document.getElementById("overlay-clear");
@@ -109,17 +110,21 @@
   const btnOpenAtlasPause = document.getElementById("btn-open-atlas-pause");
   const btnRestartPause = document.getElementById("btn-restart-pause");
   const btnMenuPause = document.getElementById("btn-menu-pause");
+  const btnHelpPause = document.getElementById("btn-help-pause");
   const atlasGrid = document.getElementById("atlas-grid");
   const atlasProgressText = document.getElementById("atlas-progress-text");
   const btnCloseAtlas = document.getElementById("btn-close-atlas");
   const btnAtlasReset = document.getElementById("btn-atlas-reset");
   const btnOpenAtlasTitle = document.getElementById("btn-open-atlas-title");
+  const btnHelpTitle = document.getElementById("btn-help-title");
   const btnOpenAtlasClear = document.getElementById("btn-open-atlas-clear");
   const btnMenuClear = document.getElementById("btn-menu-clear");
   const btnNewVoyage = document.getElementById("btn-new-voyage");
   const btnOpenAtlasVictory = document.getElementById("btn-open-atlas-victory");
   const btnMenuVictory = document.getElementById("btn-menu-victory");
   const victoryScore = document.getElementById("victory-score");
+  const btnHelp = document.getElementById("btn-help");
+  const btnCloseHowTo = document.getElementById("btn-close-howto");
   const btnOpenAtlasOver = document.getElementById("btn-open-atlas-over");
   const btnMenuOver = document.getElementById("btn-menu-over");
   const clearTitle = document.getElementById("clear-title");
@@ -542,6 +547,9 @@
   const ATLAS_COUNT = 5;
   const ATLAS_STORAGE_KEY = "fold_tide_clocks_atlas_v1";
 
+  let howToReturnMode = "title";
+  let howToReturnFocus = null;
+
   const atlas = {
     unlockedMax: 1, // Chapter 1 is unlocked initially
     completed: new Set(),
@@ -669,6 +677,44 @@
     overlayOver.classList.add("hidden");
     overlayAtlas.classList.remove("hidden");
     audio.playFold(false);
+  }
+
+  function openHowTo(trigger) {
+    howToReturnMode = state.mode;
+    howToReturnFocus = trigger || document.activeElement;
+    state.mode = "help";
+    overlayTitle.classList.add("hidden");
+    overlayAtlas.classList.add("hidden");
+    overlayPause.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayVictory.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    overlayHowTo.classList.remove("hidden");
+    btnCloseHowTo.focus();
+  }
+
+  function closeHowTo() {
+    overlayHowTo.classList.add("hidden");
+    state.mode = howToReturnMode;
+
+    if (state.mode === "title") {
+      overlayTitle.classList.remove("hidden");
+    } else if (state.mode === "paused") {
+      overlayPause.classList.remove("hidden");
+    } else if (state.mode === "clear") {
+      overlayClear.classList.remove("hidden");
+    } else if (state.mode === "victory") {
+      overlayVictory.classList.remove("hidden");
+    } else if (state.mode === "over") {
+      overlayOver.classList.remove("hidden");
+    } else if (state.mode === "playing") {
+      hudTop.classList.remove("hidden");
+      hudBottom.classList.remove("hidden");
+    }
+
+    if (howToReturnFocus && typeof howToReturnFocus.focus === "function") {
+      howToReturnFocus.focus();
+    }
   }
 
   function closeAtlas() {
@@ -1139,6 +1185,7 @@
     state.mode = "title";
     state.courier.active = false;
     overlayTitle.classList.remove("hidden");
+    overlayHowTo.classList.add("hidden");
     overlayAtlas.classList.add("hidden");
     overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
@@ -1671,7 +1718,8 @@
     } else if (e.key === "c" || e.key === "C") {
       checkRoute();
     } else if (e.key === "Escape") {
-      if (state.mode === "atlas") closeAtlas();
+      if (state.mode === "help") closeHowTo();
+      else if (state.mode === "atlas") closeAtlas();
       else if (state.mode === "playing" || state.mode === "paused") togglePause();
     }
   });
@@ -1687,6 +1735,10 @@
   btnRestartGame.addEventListener("click", startNewGame);
   btnPause.addEventListener("click", togglePause);
   btnResume.addEventListener("click", togglePause);
+  btnHelp.addEventListener("click", () => openHowTo(btnHelp));
+  btnHelpTitle.addEventListener("click", () => openHowTo(btnHelpTitle));
+  btnHelpPause.addEventListener("click", () => openHowTo(btnHelpPause));
+  btnCloseHowTo.addEventListener("click", closeHowTo);
   btnMenu.addEventListener("click", returnToTitle);
   btnMenuPause.addEventListener("click", returnToTitle);
   btnMenuClear.addEventListener("click", returnToTitle);
@@ -1768,7 +1820,7 @@
   let lastTime = performance.now();
 
   function update(dt) {
-    if (state.mode === "paused") {
+    if (state.mode === "paused" || state.mode === "help") {
       return;
     }
 

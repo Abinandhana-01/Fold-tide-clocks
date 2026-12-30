@@ -572,6 +572,55 @@ kbd {
   color: #536f42;
 }
 
+.howto-card {
+  width: min(720px, 100%);
+  text-align: left;
+}
+
+.howto-card > .crest-line,
+.howto-card > .overlay-title,
+.howto-card > .btn-row {
+  text-align: center;
+}
+
+.howto-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 24px;
+}
+
+.howto-section {
+  padding: 14px;
+  border: 1px solid rgba(148, 113, 42, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 250, 240, 0.58);
+}
+
+.howto-section h3 {
+  margin-bottom: 7px;
+  color: #163026;
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+
+.howto-section p {
+  margin-top: 7px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.howto-section kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid rgba(84, 69, 48, 0.3);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.48);
+  color: var(--ink);
+  font: 700 10px var(--font-body);
+}
+
 .btn-row {
   display: flex;
   justify-content: center;
@@ -973,6 +1022,10 @@ kbd {
   .atlas-card:nth-child(4),
   .atlas-card:nth-child(5) {
     grid-column: auto;
+  }
+
+  .howto-grid {
+    grid-template-columns: 1fr;
   }
 }
 
