@@ -651,6 +651,7 @@
     connectedDeliveryCount: 0,
     deliveryRouteComplete: false,
     validDeliveryPath: [],
+    deliveryRouteIndex: 0,
     routeDeliveriesCompleted: 0,
     courier: { active: false, path: [], distance: 0 },
     clockworkElapsed: 0,
@@ -821,7 +822,7 @@
         count + (tile.kind === "delivery" && tile.connected ? tile.deliveryCount : 0),
       0
     );
-    return state.deliveryGoalCount > 0 && state.connectedDeliveryCount >= state.deliveryGoalCount;
+    return state.connectedDeliveryCount > 0;
   }
 
   function getDeliveryTileAt(x, y) {
@@ -887,6 +888,17 @@
     addFloat(point.x, point.y - 22, "+250 DELIVERY", "#f0d793");
     spawnConfetti(point.x, point.y);
     audio.playChime(state.routeDeliveriesCompleted - 1, state.routeDeliveriesCompleted === state.deliveryGoalCount);
+
+    if (state.routeDeliveriesCompleted < state.deliveryGoalCount) {
+      state.deliveryRouteIndex = state.routeDeliveriesCompleted;
+      state.deliveryTiles = buildDeliveryBoard(
+        state.routes[state.deliveryRouteIndex],
+        1,
+        state.level
+      );
+      state.deliveryRouteComplete = updateDeliveryConnections();
+      state.clockworkElapsed = 0;
+    }
   }
 
   function rotateDeliveryTileAt(x, y, direction) {
@@ -940,9 +952,10 @@
         : [];
     state.deliveryTiles =
       levelNum >= 3 && levelNum <= 5
-        ? buildDeliveryBoard(state.routes[0], state.targetDeliveries, levelNum)
+        ? buildDeliveryBoard(state.routes[0], 1, levelNum)
         : [];
-    state.deliveryGoalCount = state.deliveryTiles.length ? state.targetDeliveries : 0;
+    state.deliveryGoalCount = state.deliveryTiles.length ? state.routes.length : 0;
+    state.deliveryRouteIndex = 0;
     state.routeDeliveriesCompleted = 0;
     state.courier = { active: false, path: [], distance: 0 };
     state.deliveryRouteComplete = updateDeliveryConnections();
