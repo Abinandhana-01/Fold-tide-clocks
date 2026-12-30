@@ -648,6 +648,7 @@
     chartName: "",
     deliveryTiles: [],
     deliveryGoalCount: 0,
+    connectedDeliveryCount: 0,
     deliveryRouteComplete: false,
   };
 
@@ -691,7 +692,7 @@
     }
   }
 
-  function buildDeliveryBoard(route) {
+  function buildDeliveryBoard(route, deliveryCount) {
       if (!Array.isArray(route) || route.length < 2) return [];
 
       const decorativeConnections = [
@@ -716,6 +717,7 @@
           kind: "decorative",
           connections: decorativeConnections[(col * 3 + row * 5) % decorativeConnections.length],
           connected: false,
+          deliveryCount: 0,
         };
       });
       const getTile = (col, row) => tiles[row * GRID_COLUMNS + col];
@@ -724,6 +726,7 @@
         const tile = getTile(col, row);
         if (!tile) return;
         tile.kind = index === 0 ? "start" : index === route.length - 1 ? "delivery" : "decorative";
+        tile.deliveryCount = tile.kind === "delivery" ? deliveryCount : 0;
         tile.connections = 0;
 
         for (const neighborIndex of [index - 1, index + 1]) {
@@ -746,6 +749,7 @@
   }
 
   function updateDeliveryConnections() {
+      state.connectedDeliveryCount = 0;
       const start = state.deliveryTiles.find((tile) => tile.kind === "start");
       if (!start) return false;
 
@@ -770,13 +774,23 @@
             continue;
           }
           const neighbor = state.deliveryTiles[neighborRow * GRID_COLUMNS + neighborCol];
-          if (neighbor.connected || !(neighbor.connections & direction.opposite)) continue;
+          if (
+            neighbor.connected ||
+            (neighbor.connections & direction.opposite) === 0
+          ) {
+            continue;
+          }
           neighbor.connected = true;
           queue.push(neighbor);
         }
       }
 
-      return state.deliveryTiles.some((tile) => tile.kind === "delivery" && tile.connected);
+      state.connectedDeliveryCount = state.deliveryTiles.reduce(
+        (count, tile) =>
+          count + (tile.kind === "delivery" && tile.connected ? tile.deliveryCount : 0),
+        0
+      );
+      return state.connectedDeliveryCount >= state.deliveryGoalCount;
   }
 
   function rotateDeliveryTileAt(x, y, direction) {
@@ -824,7 +838,9 @@
         ? [def.route]
         : [];
     state.deliveryTiles =
-      levelNum >= 3 && levelNum <= 5 ? buildDeliveryBoard(state.routes[0]) : [];
+      levelNum >= 3 && levelNum <= 5
+        ? buildDeliveryBoard(state.routes[0], state.targetDeliveries)
+        : [];
     state.deliveryGoalCount = state.deliveryTiles.length ? state.targetDeliveries : 0;
     state.deliveryRouteComplete = updateDeliveryConnections();
     state.gridCols = def.gridCols || 7;
@@ -1829,7 +1845,10 @@
       ctx.fill();
 
       if (tile.kind !== "decorative") {
-        const label = tile.kind === "start" ? "START" : `DELIVERY ×${state.deliveryGoalCount}`;
+        const label =
+          tile.kind === "start"
+            ? "START"
+            : `DELIVERY ${state.connectedDeliveryCount}/${state.deliveryGoalCount}`;
         ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
         const labelWidth = ctx.measureText(label).width + 12;
         ctx.fillStyle = "rgba(12, 29, 22, 0.94)";
