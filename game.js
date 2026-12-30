@@ -273,16 +273,19 @@
       ],
     },
     {
-      name: "High Water",
-      subtitle: "Turn the horizontal seam to pour northern tidewater south.",
+      name: "The Twisted Current",
+      subtitle: "Enchanted Paper Forest",
+      theme: "forest",
+      deliveries: 3,
+      rotateArcs: true,
       axes: ["h"],
-      timeLimit: 65,
-      hint: "Horizontal crease active — fold the northern tide down to the southern dials.",
+      timeLimit: 31,
+      hint: "Enchanted Paper Forest · Watch the rotating golden arcs and fold (SPACE) to chime 3 deliveries.",
       clocks: [
-        { nx: -0.48, ny: -0.48, filled: true, speed: 1.25, arcWidth: 0.9, targetAngle: 0, startAngle: 2.3 },
-        { nx: 0.48, ny: -0.48, filled: false, speed: -1.25, arcWidth: 0.9, targetAngle: Math.PI, startAngle: -0.8 },
-        { nx: -0.48, ny: 0.48, filled: false, speed: -1.1, arcWidth: 0.9, targetAngle: 0, startAngle: -2.1 },
-        { nx: 0.48, ny: 0.48, filled: true, speed: 1.1, arcWidth: 0.9, targetAngle: Math.PI, startAngle: 0.7 },
+        { nx: -0.48, ny: -0.48, filled: true, speed: 1.25, arcWidth: 0.92, targetAngle: 0, startAngle: 2.3 },
+        { nx: 0.48, ny: -0.48, filled: false, speed: -1.25, arcWidth: 0.92, targetAngle: Math.PI, startAngle: -0.8 },
+        { nx: -0.48, ny: 0.48, filled: false, speed: -1.12, arcWidth: 0.92, targetAngle: 0, startAngle: -2.1 },
+        { nx: 0.48, ny: 0.48, filled: true, speed: 1.12, arcWidth: 0.92, targetAngle: Math.PI, startAngle: 0.7 },
       ],
     },
     {
@@ -632,6 +635,7 @@
     state.level = levelNum;
     state.chartName = def.name;
     state.theme = def.theme || "default";
+    state.rotateArcs = Boolean(def.rotateArcs);
     state.targetDeliveries = def.deliveries || def.clocks.length;
     state.lives = state.maxLives;
     state.routeCheckNote = "";
@@ -1253,6 +1257,9 @@
         // Slight slow-motion grace while folded so double chimes feel great
         const tempo = state.folded ? 0.84 : 1.0;
         c.angle = normalizeAngle(c.angle + c.speed * tempo * dt);
+        if (state.rotateArcs) {
+          c.targetAngle = normalizeAngle(c.targetAngle - c.speed * 0.22 * tempo * dt);
+        }
       }
       c.wavePhase += dt * (c.filled ? 2.4 : 1.0);
       c.fillLevel = lerp(c.fillLevel, c.filled ? 1 : 0, Math.min(1, dt * 5.2));
