@@ -279,16 +279,28 @@
       timeLimit: 34,
       gridCols: 7,
       gridRows: 5,
-      route: [
-        [0, 2],
-        [1, 2],
-        [1, 1],
-        [2, 1],
-        [3, 1],
-        [3, 2],
-        [4, 2],
-        [5, 2],
-        [6, 2],
+      routes: [
+        [
+          [0, 2],
+          [1, 2],
+          [1, 1],
+          [2, 1],
+          [3, 1],
+          [3, 2],
+          [4, 2],
+          [5, 2],
+          [6, 2],
+        ],
+        [
+          [0, 2],
+          [1, 2],
+          [2, 2],
+          [3, 2],
+          [3, 3],
+          [3, 4],
+          [5, 2],
+          [6, 2],
+        ],
       ],
       hint: "Lighthouse Islands · Ride the reversing tide (SPACE) to flood & chime 2 deliveries.",
       clocks: [
@@ -663,7 +675,11 @@
     state.theme = def.theme || "default";
     state.rotateArcs = Boolean(def.rotateArcs);
     state.targetDeliveries = def.deliveries || def.clocks.length;
-    state.route = Array.isArray(def.route) ? def.route : null;
+    state.routes = Array.isArray(def.routes)
+      ? def.routes
+      : Array.isArray(def.route)
+        ? [def.route]
+        : [];
     state.gridCols = def.gridCols || 7;
     state.gridRows = def.gridRows || 5;
     state.lives = state.maxLives;
@@ -1470,7 +1486,7 @@
     ctx.restore();
 
     // Subtle grid route path overlay (when defined for the chart)
-    if (state.route && state.route.length > 1) {
+    if (state.routes && state.routes.length > 0) {
       drawRoutePath();
     }
 
@@ -1534,6 +1550,12 @@
       cy - padY + row * stepY,
     ];
 
+    const routeColors = [
+      "rgba(240, 215, 147, 0.56)",
+      "rgba(111, 211, 189, 0.52)",
+      "rgba(229, 169, 118, 0.5)",
+    ];
+
     ctx.save();
 
     // Subtle grid reference points
@@ -1547,35 +1569,38 @@
       }
     }
 
-    // Gilded dotted route line connecting exact (column, row) coordinates
-    ctx.strokeStyle = "rgba(240, 215, 147, 0.52)";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.setLineDash([7, 7]);
-    ctx.beginPath();
-    state.route.forEach(([c, r], idx) => {
-      const [px, py] = toXY(c, r);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Waypoint nodes with subtle start/end seals
-    state.route.forEach(([c, r], idx) => {
-      const [px, py] = toXY(c, r);
-      const isStart = idx === 0;
-      const isEnd = idx === state.route.length - 1;
+    // Draw each delivery route with its own tint
+    state.routes.forEach((route, rIdx) => {
+      if (!route || route.length < 2) return;
+      ctx.strokeStyle = routeColors[rIdx % routeColors.length];
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.setLineDash([7, 7]);
       ctx.beginPath();
-      ctx.arc(px, py, isStart || isEnd ? 5.5 : 3.2, 0, TAU);
-      ctx.fillStyle = isEnd ? "#6fd3bd" : isStart ? "#f0d793" : "rgba(245, 237, 217, 0.65)";
-      ctx.fill();
-      if (isStart || isEnd) {
-        ctx.strokeStyle = "#10261e";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
+      route.forEach(([c, r], idx) => {
+        const [px, py] = toXY(c, r);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Waypoint nodes with start/end seals
+      route.forEach(([c, r], idx) => {
+        const [px, py] = toXY(c, r);
+        const isStart = idx === 0;
+        const isEnd = idx === route.length - 1;
+        ctx.beginPath();
+        ctx.arc(px, py, isStart || isEnd ? 5.5 : 3.2, 0, TAU);
+        ctx.fillStyle = isEnd ? "#6fd3bd" : isStart ? "#f0d793" : "rgba(245, 237, 217, 0.65)";
+        ctx.fill();
+        if (isStart || isEnd) {
+          ctx.strokeStyle = "#10261e";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      });
     });
 
     ctx.restore();
