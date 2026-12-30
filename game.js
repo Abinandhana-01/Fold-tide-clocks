@@ -26,10 +26,19 @@
   const btnMute = document.getElementById("btn-mute");
   const muteIcon = document.getElementById("mute-icon");
   const btnRestart = document.getElementById("btn-restart");
+  const btnAtlas = document.getElementById("btn-atlas");
 
   const overlayTitle = document.getElementById("overlay-title");
+  const overlayAtlas = document.getElementById("overlay-atlas");
   const overlayClear = document.getElementById("overlay-clear");
   const overlayOver = document.getElementById("overlay-over");
+  const atlasGrid = document.getElementById("atlas-grid");
+  const atlasProgressText = document.getElementById("atlas-progress-text");
+  const btnCloseAtlas = document.getElementById("btn-close-atlas");
+  const btnAtlasReset = document.getElementById("btn-atlas-reset");
+  const btnOpenAtlasTitle = document.getElementById("btn-open-atlas-title");
+  const btnOpenAtlasClear = document.getElementById("btn-open-atlas-clear");
+  const btnOpenAtlasOver = document.getElementById("btn-open-atlas-over");
   const clearTitle = document.getElementById("clear-title");
   const clearScore = document.getElementById("clear-score");
   const clearBonus = document.getElementById("clear-bonus");
@@ -226,6 +235,7 @@
   const CHARTS = [
     {
       name: "Dawn Break",
+      subtitle: "Fold the vertical crease to awaken your first dry twin.",
       axes: ["v"],
       timeLimit: 55,
       hint: "Press SPACE to fold & flood the dry clock, then chime both inside the golden arc.",
@@ -236,6 +246,7 @@
     },
     {
       name: "Twin Currents",
+      subtitle: "Balance opposing tides flowing across four coastal dials.",
       axes: ["v"],
       timeLimit: 65,
       hint: "Fold across the vertical crease to awaken the eastern dials.",
@@ -248,6 +259,7 @@
     },
     {
       name: "High Water",
+      subtitle: "Turn the horizontal seam to pour northern tidewater south.",
       axes: ["h"],
       timeLimit: 65,
       hint: "Horizontal crease active — fold the northern tide down to the southern dials.",
@@ -260,6 +272,7 @@
     },
     {
       name: "Meridian Fold",
+      subtitle: "Master vertical and horizontal folds to flood every quadrant.",
       axes: ["v", "h"],
       timeLimit: 75,
       hint: "Switch between Vertical (V) and Horizontal (H) folds to flood every quadrant.",
@@ -272,6 +285,7 @@
     },
     {
       name: "Spring Tide",
+      subtitle: "Overlap lit dials to strike a 2× resonance chime across six clocks.",
       axes: ["v", "h"],
       timeLimit: 80,
       hint: "Overlapping two lit clocks lets you lock both with one 2× Resonance Chime.",
@@ -340,10 +354,171 @@
   }
 
   // ---------------------------------------------------------
+  // Paper Atlas Progression (5 Chapters, persisted locally)
+  // ---------------------------------------------------------
+  const ATLAS_COUNT = 5;
+  const ATLAS_STORAGE_KEY = "fold_tide_clocks_atlas_v1";
+
+  const atlas = {
+    unlockedMax: 1, // Chapter 1 is unlocked initially
+    completed: new Set(),
+    returnMode: "title",
+  };
+
+  function loadAtlasProgress() {
+    try {
+      const raw = localStorage.getItem(ATLAS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const completedArr = Array.isArray(parsed.completed) ? parsed.completed : [];
+      atlas.completed = new Set(
+        completedArr.filter((n) => Number.isInteger(n) && n >= 1 && n <= ATLAS_COUNT)
+      );
+      let maxUnlocked = 1;
+      for (let i = 1; i <= ATLAS_COUNT; i++) {
+        if (atlas.completed.has(i) && i < ATLAS_COUNT) {
+          maxUnlocked = Math.max(maxUnlocked, i + 1);
+        }
+      }
+      atlas.unlockedMax = maxUnlocked;
+    } catch {
+      atlas.unlockedMax = 1;
+      atlas.completed = new Set();
+    }
+  }
+
+  function saveAtlasProgress() {
+    try {
+      localStorage.setItem(
+        ATLAS_STORAGE_KEY,
+        JSON.stringify({
+          completed: [...atlas.completed].sort((a, b) => a - b),
+          unlockedMax: atlas.unlockedMax,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function markChapterCompleted(levelNum) {
+    if (levelNum >= 1 && levelNum <= ATLAS_COUNT) {
+      atlas.completed.add(levelNum);
+      if (levelNum < ATLAS_COUNT) {
+        atlas.unlockedMax = Math.max(atlas.unlockedMax, levelNum + 1);
+      }
+      saveAtlasProgress();
+    }
+  }
+
+  function resetAtlasProgress() {
+    atlas.completed.clear();
+    atlas.unlockedMax = 1;
+    saveAtlasProgress();
+    renderAtlasCards();
+    audio.playFold(false);
+  }
+
+  function renderAtlasCards() {
+    atlasGrid.innerHTML = "";
+    atlasProgressText.textContent = `${atlas.completed.size} / ${ATLAS_COUNT} Chartered`;
+
+    for (let i = 1; i <= ATLAS_COUNT; i++) {
+      const def = CHARTS[i - 1];
+      const isCompleted = atlas.completed.has(i);
+      const isLocked = i > atlas.unlockedMax;
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "atlas-card";
+      card.setAttribute("role", "listitem");
+      if (isCompleted) card.classList.add("completed");
+      if (isLocked) {
+        card.classList.add("locked");
+        card.setAttribute("aria-disabled", "true");
+      }
+
+      const sealClass = isCompleted ? "done" : isLocked ? "lock" : "open";
+      const sealGlyph = isCompleted ? "&#10003;" : isLocked ? "&#128274;" : "&#9670;";
+      const statusText = isCompleted
+        ? "Completed"
+        : isLocked
+          ? `Clear Ch. ${toRoman(i - 1)}`
+          : "Unlocked";
+      const axisText = def.axes.length > 1 ? "V + H Fold" : def.axes[0] === "v" ? "Vertical" : "Horizontal";
+
+      card.innerHTML = `
+        <div class="atlas-card-top">
+          <span class="atlas-chapter-num">CHAPTER ${toRoman(i)}</span>
+          <span class="atlas-seal ${sealClass}" aria-hidden="true">${sealGlyph}</span>
+        </div>
+        <h3 class="atlas-card-name">${def.name}</h3>
+        <p class="atlas-card-subtitle">${def.subtitle}</p>
+        <div class="atlas-card-meta">
+          <span>${isLocked ? statusText : axisText}</span>
+          <span>${isLocked ? "LOCKED" : statusText}</span>
+        </div>
+      `;
+
+      card.addEventListener("click", () => {
+        audio.ensure();
+        if (isLocked) {
+          audio.playMiss();
+          card.classList.remove("shake");
+          void card.offsetWidth;
+          card.classList.add("shake");
+          return;
+        }
+        startChapter(i);
+      });
+
+      atlasGrid.appendChild(card);
+    }
+  }
+
+  function openAtlas(fromMode) {
+    atlas.returnMode = fromMode || state.mode;
+    state.mode = "atlas";
+    renderAtlasCards();
+    overlayTitle.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    overlayAtlas.classList.remove("hidden");
+    audio.playFold(false);
+  }
+
+  function closeAtlas() {
+    overlayAtlas.classList.add("hidden");
+    const target = atlas.returnMode === "atlas" ? "title" : atlas.returnMode;
+    state.mode = target;
+    if (target === "title") {
+      overlayTitle.classList.remove("hidden");
+    } else if (target === "clear") {
+      overlayClear.classList.remove("hidden");
+    } else if (target === "over") {
+      overlayOver.classList.remove("hidden");
+    }
+  }
+
+  function startChapter(levelNum) {
+    audio.ensure();
+    state.score = 0;
+    state.mode = "playing";
+    loadLevel(levelNum);
+    overlayTitle.classList.add("hidden");
+    overlayAtlas.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    hudTop.classList.remove("hidden");
+    hudBottom.classList.remove("hidden");
+    audio.playFold(true);
+  }
+
+  // ---------------------------------------------------------
   // Game State
   // ---------------------------------------------------------
   const state = {
-    mode: "title", // 'title' | 'playing' | 'clear' | 'over'
+    mode: "title", // 'title' | 'atlas' | 'playing' | 'clear' | 'over'
     level: 1,
     score: 0,
     foldsThisLevel: 0,
@@ -509,6 +684,7 @@
 
   function triggerLevelClear() {
     state.mode = "clear";
+    markChapterCompleted(state.level);
     const tideBonus = Math.round(state.timeLeft * 12);
     const foldBonus = Math.max(0, 150 - state.foldsThisLevel * 18);
     state.score += tideBonus + foldBonus;
@@ -846,6 +1022,11 @@
       }
     } else if (e.key === "m" || e.key === "M") {
       toggleMute();
+    } else if (e.key === "a" || e.key === "A") {
+      if (state.mode === "atlas") closeAtlas();
+      else openAtlas(state.mode);
+    } else if (e.key === "Escape" && state.mode === "atlas") {
+      closeAtlas();
     }
   });
 
@@ -858,6 +1039,12 @@
   btnNext.addEventListener("click", nextLevel);
   btnRetryLevel.addEventListener("click", retryCurrentLevel);
   btnRestartGame.addEventListener("click", startNewGame);
+  btnAtlas.addEventListener("click", () => openAtlas("playing"));
+  btnOpenAtlasTitle.addEventListener("click", () => openAtlas("title"));
+  btnOpenAtlasClear.addEventListener("click", () => openAtlas("clear"));
+  btnOpenAtlasOver.addEventListener("click", () => openAtlas("over"));
+  btnCloseAtlas.addEventListener("click", closeAtlas);
+  btnAtlasReset.addEventListener("click", resetAtlasProgress);
   btnFold.addEventListener("click", toggleFold);
   btnAxisV.addEventListener("click", () => setAxis("v"));
   btnAxisH.addEventListener("click", () => setAxis("h"));
@@ -1490,6 +1677,7 @@
   }
 
   // Boot live animated title screen
+  loadAtlasProgress();
   seedBubbles();
   loadLevel(1);
   requestAnimationFrame(loop);

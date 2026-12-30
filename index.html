@@ -35,6 +35,9 @@
       </div>
 
       <div class="hud-group hud-actions">
+        <button id="btn-atlas" class="icon-btn" type="button" title="Paper Atlas (A)" aria-label="Open Paper Atlas">
+          &#128214;
+        </button>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
           <span id="mute-icon">&#128266;</span>
         </button>
@@ -89,7 +92,36 @@
             <span>Overlapped lock = 2&times; bonus</span>
           </div>
         </div>
-        <button id="btn-play" class="primary-btn" type="button">BEGIN TIDE</button>
+        <div class="btn-row">
+          <button id="btn-play" class="primary-btn" type="button">BEGIN TIDE</button>
+          <button id="btn-open-atlas-title" class="secondary-btn" type="button">PAPER ATLAS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Paper Atlas (5-Chapter Level Select) -->
+    <section id="overlay-atlas" class="overlay atlas-overlay hidden" aria-label="Paper Atlas Level Select">
+      <div class="atlas-sheet">
+        <div class="atlas-crease" aria-hidden="true"></div>
+        <header class="atlas-header">
+          <div>
+            <div class="atlas-kicker">NAUTICAL FOLIO &middot; FIVE CHAPTERS</div>
+            <h2 class="atlas-title">Paper Atlas</h2>
+          </div>
+          <div class="atlas-progress-wrap">
+            <span id="atlas-progress-text" class="atlas-progress-text">0 / 5 Chartered</span>
+            <button id="btn-close-atlas" class="atlas-close-btn" type="button" aria-label="Close Paper Atlas">&times;</button>
+          </div>
+        </header>
+
+        <div id="atlas-grid" class="atlas-grid" role="list">
+          <!-- Populated dynamically with 5 chapter cards -->
+        </div>
+
+        <footer class="atlas-footer">
+          <span class="atlas-note">Complete each chapter to break the wax seal on the next folio.</span>
+          <button id="btn-atlas-reset" class="atlas-reset-btn" type="button" title="Reset Atlas Progress">Reset Progress</button>
+        </footer>
       </div>
     </section>
 
@@ -112,7 +144,10 @@
             <span id="clear-folds" class="stat-value">0</span>
           </div>
         </div>
-        <button id="btn-next" class="primary-btn" type="button">NEXT CHART</button>
+        <div class="btn-row">
+          <button id="btn-next" class="primary-btn" type="button">NEXT CHART</button>
+          <button id="btn-open-atlas-clear" class="secondary-btn" type="button">PAPER ATLAS</button>
+        </div>
       </div>
     </section>
 
@@ -127,6 +162,7 @@
         </p>
         <div class="btn-row">
           <button id="btn-retry-level" class="primary-btn" type="button">RETRY CHART</button>
+          <button id="btn-open-atlas-over" class="secondary-btn" type="button">PAPER ATLAS</button>
           <button id="btn-restart-game" class="secondary-btn" type="button">NEW VOYAGE</button>
         </div>
       </div>
