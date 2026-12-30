@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fold Tide Clocks</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Fold Tide Clocks Game Canvas"></canvas>
+
+    <!-- Minimal Top HUD -->
+    <header id="hud-top" class="hud hidden" aria-live="polite">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span class="hud-label">CHART</span>
+          <span id="hud-level" class="hud-value">1</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">CHIMED</span>
+          <span id="hud-locked" class="hud-value">0 / 2</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-tide-wrap" title="Tide Cycle Remaining">
+        <span class="hud-label">TIDE</span>
+        <div class="tide-bar-track">
+          <div id="hud-tide-fill" class="tide-bar-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-actions">
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
+          <span id="mute-icon">&#128266;</span>
+        </button>
+        <button id="btn-restart" class="icon-btn" type="button" title="Reset Chart (R)" aria-label="Reset Chart">
+          &#8635;
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Fold Controls -->
+    <footer id="hud-bottom" class="hud-bottom hidden">
+      <div id="axis-toggle" class="axis-toggle hidden" role="group" aria-label="Fold Axis">
+        <button id="btn-axis-v" class="axis-btn active" type="button" title="Vertical Fold (V)">
+          <span class="axis-glyph">&#9474;</span> Vertical <kbd>V</kbd>
+        </button>
+        <button id="btn-axis-h" class="axis-btn" type="button" title="Horizontal Fold (H)">
+          <span class="axis-glyph">&#9472;</span> Horizontal <kbd>H</kbd>
+        </button>
+      </div>
+
+      <button id="btn-fold" class="fold-btn" type="button" title="Fold or Unfold Chart (Space)">
+        <span class="fold-icon" aria-hidden="true">&#10697;</span>
+        <span id="fold-label">FOLD CHART</span>
+        <kbd>SPACE</kbd>
+      </button>
+
+      <div id="hint-pill" class="hint-pill">
+        Fold to flood dry clocks &middot; Click lit clocks inside the golden arc
+      </div>
+    </footer>
+
+    <!-- Start / Title Overlay -->
+    <section id="overlay-title" class="overlay">
+      <div class="overlay-card title-card">
+        <div class="crest-line">HOROLOGICAL TIDE PUZZLE</div>
+        <h1 class="game-title">Fold Tide Clocks</h1>
+        <p class="game-subtitle">
+          Fold the brass chart across the crease to pour tide water into dry dials.
+          Chime each clock as its hand sweeps through the golden arc.
+        </p>
+        <div class="mini-legend">
+          <div class="legend-item">
+            <span class="legend-dot full"></span>
+            <span>Click in golden arc to lock</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot dry"></span>
+            <span>Fold to flood dry twin</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot combo"></span>
+            <span>Overlapped lock = 2&times; bonus</span>
+          </div>
+        </div>
+        <button id="btn-play" class="primary-btn" type="button">BEGIN TIDE</button>
+      </div>
+    </section>
+
+    <!-- Level Complete Overlay -->
+    <section id="overlay-clear" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="crest-line">HARMONIC ALIGNMENT</div>
+        <h2 id="clear-title" class="overlay-title">Chart I Cleared</h2>
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="clear-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TIDE BONUS</span>
+            <span id="clear-bonus" class="stat-value">+0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">FOLDS</span>
+            <span id="clear-folds" class="stat-value">0</span>
+          </div>
+        </div>
+        <button id="btn-next" class="primary-btn" type="button">NEXT CHART</button>
+      </div>
+    </section>
+
+    <!-- Tide Exhausted / Retry Overlay -->
+    <section id="overlay-over" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="crest-line">LOW WATER MARK</div>
+        <h2 class="overlay-title">The Tide Receded</h2>
+        <p class="game-subtitle">
+          You reached Chart <span id="over-level">1</span> with a score of
+          <strong id="over-score">0</strong>.
+        </p>
+        <div class="btn-row">
+          <button id="btn-retry-level" class="primary-btn" type="button">RETRY CHART</button>
+          <button id="btn-restart-game" class="secondary-btn" type="button">NEW VOYAGE</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,1496 @@
+/* =========================================================
+   FOLD TIDE CLOCKS
+   Horological tide-folding puzzle game built on HTML5 Canvas
+   ========================================================= */
+
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI Elements
+  const hudTop = document.getElementById("hud-top");
+  const hudBottom = document.getElementById("hud-bottom");
+  const hudLevel = document.getElementById("hud-level");
+  const hudLocked = document.getElementById("hud-locked");
+  const hudScore = document.getElementById("hud-score");
+  const hudTideFill = document.getElementById("hud-tide-fill");
+  const hintPill = document.getElementById("hint-pill");
+
+  const axisToggle = document.getElementById("axis-toggle");
+  const btnAxisV = document.getElementById("btn-axis-v");
+  const btnAxisH = document.getElementById("btn-axis-h");
+  const btnFold = document.getElementById("btn-fold");
+  const foldLabel = document.getElementById("fold-label");
+  const btnMute = document.getElementById("btn-mute");
+  const muteIcon = document.getElementById("mute-icon");
+  const btnRestart = document.getElementById("btn-restart");
+
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayClear = document.getElementById("overlay-clear");
+  const overlayOver = document.getElementById("overlay-over");
+  const clearTitle = document.getElementById("clear-title");
+  const clearScore = document.getElementById("clear-score");
+  const clearBonus = document.getElementById("clear-bonus");
+  const clearFolds = document.getElementById("clear-folds");
+  const overLevel = document.getElementById("over-level");
+  const overScore = document.getElementById("over-score");
+
+  const btnPlay = document.getElementById("btn-play");
+  const btnNext = document.getElementById("btn-next");
+  const btnRetryLevel = document.getElementById("btn-retry-level");
+  const btnRestartGame = document.getElementById("btn-restart-game");
+
+  // ---------------------------------------------------------
+  // Constants & Helpers
+  // ---------------------------------------------------------
+  const TAU = Math.PI * 2;
+  const PENTATONIC = [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+
+  function normalizeAngle(a) {
+    let r = a % TAU;
+    if (r < 0) r += TAU;
+    return r;
+  }
+
+  function angleDiff(a, b) {
+    let d = normalizeAngle(a) - normalizeAngle(b);
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return Math.abs(d);
+  }
+
+  function clamp(v, min, max) {
+    return v < min ? min : v > max ? max : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function toRoman(num) {
+    const map = [
+      [10, "X"],
+      [9, "IX"],
+      [5, "V"],
+      [4, "IV"],
+      [1, "I"],
+    ];
+    let n = num;
+    let out = "";
+    for (const [v, s] of map) {
+      while (n >= v) {
+        out += s;
+        n -= v;
+      }
+    }
+    return out || String(num);
+  }
+
+  // ---------------------------------------------------------
+  // Procedural Web Audio Engine
+  // ---------------------------------------------------------
+  const audio = {
+    ctx: null,
+    muted: false,
+    ensure() {
+      if (this.muted) return null;
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    },
+    playChime(stepIndex = 0, doubled = false) {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const baseFreq = PENTATONIC[stepIndex % PENTATONIC.length];
+      const freqs = doubled ? [baseFreq, baseFreq * 1.5] : [baseFreq];
+
+      freqs.forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const overtone = ac.createOscillator();
+        const gain = ac.createGain();
+        const overGain = ac.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, now + idx * 0.045);
+
+        overtone.type = "triangle";
+        overtone.frequency.setValueAtTime(f * 2.003, now + idx * 0.045);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.045 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.045 + 1.15);
+
+        overGain.gain.setValueAtTime(0.001, now + idx * 0.045);
+        overGain.gain.exponentialRampToValueAtTime(0.055, now + idx * 0.045 + 0.01);
+        overGain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.045 + 0.55);
+
+        osc.connect(gain).connect(ac.destination);
+        overtone.connect(overGain).connect(ac.destination);
+
+        osc.start(now + idx * 0.045);
+        overtone.start(now + idx * 0.045);
+        osc.stop(now + idx * 0.045 + 1.2);
+        overtone.stop(now + idx * 0.045 + 0.6);
+      });
+    },
+    playFold(closing) {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const dur = 0.24;
+      const bufferSize = Math.floor(ac.sampleRate * dur);
+      const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+      }
+      const noise = ac.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ac.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = 1.6;
+      filter.frequency.setValueAtTime(closing ? 650 : 1200, now);
+      filter.frequency.exponentialRampToValueAtTime(closing ? 1350 : 520, now + dur);
+
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      noise.connect(filter).connect(gain).connect(ac.destination);
+      noise.start(now);
+    },
+    playTransfer() {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + 0.22);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    },
+    playMiss() {
+      const ac = this.ensure();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(165, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.14);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    },
+    playLevelClear() {
+      const ac = this.ensure();
+      if (!ac) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, i) => {
+        const now = ac.currentTime + i * 0.09;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.9);
+        osc.connect(gain).connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.95);
+      });
+    },
+  };
+
+  // ---------------------------------------------------------
+  // Handcrafted Chart Definitions (normalized board coords -1..1)
+  // ---------------------------------------------------------
+  const CHARTS = [
+    {
+      name: "Dawn Break",
+      axes: ["v"],
+      timeLimit: 55,
+      hint: "Press SPACE to fold & flood the dry clock, then chime both inside the golden arc.",
+      clocks: [
+        { nx: -0.52, ny: 0.0, filled: true, speed: 0.95, arcWidth: 1.05, targetAngle: -Math.PI / 2, startAngle: 0.6 },
+        { nx: 0.52, ny: 0.0, filled: false, speed: -0.95, arcWidth: 1.05, targetAngle: -Math.PI / 2, startAngle: -2.0 },
+      ],
+    },
+    {
+      name: "Twin Currents",
+      axes: ["v"],
+      timeLimit: 65,
+      hint: "Fold across the vertical crease to awaken the eastern dials.",
+      clocks: [
+        { nx: -0.55, ny: -0.45, filled: true, speed: 1.15, arcWidth: 0.95, targetAngle: -Math.PI / 3, startAngle: 1.4 },
+        { nx: 0.55, ny: -0.45, filled: false, speed: -1.15, arcWidth: 0.95, targetAngle: (-2 * Math.PI) / 3, startAngle: 0.2 },
+        { nx: -0.55, ny: 0.45, filled: false, speed: -1.05, arcWidth: 0.95, targetAngle: Math.PI / 3, startAngle: -1.2 },
+        { nx: 0.55, ny: 0.45, filled: true, speed: 1.05, arcWidth: 0.95, targetAngle: (2 * Math.PI) / 3, startAngle: -2.4 },
+      ],
+    },
+    {
+      name: "High Water",
+      axes: ["h"],
+      timeLimit: 65,
+      hint: "Horizontal crease active — fold the northern tide down to the southern dials.",
+      clocks: [
+        { nx: -0.48, ny: -0.48, filled: true, speed: 1.25, arcWidth: 0.9, targetAngle: 0, startAngle: 2.3 },
+        { nx: 0.48, ny: -0.48, filled: false, speed: -1.25, arcWidth: 0.9, targetAngle: Math.PI, startAngle: -0.8 },
+        { nx: -0.48, ny: 0.48, filled: false, speed: -1.1, arcWidth: 0.9, targetAngle: 0, startAngle: -2.1 },
+        { nx: 0.48, ny: 0.48, filled: true, speed: 1.1, arcWidth: 0.9, targetAngle: Math.PI, startAngle: 0.7 },
+      ],
+    },
+    {
+      name: "Meridian Fold",
+      axes: ["v", "h"],
+      timeLimit: 75,
+      hint: "Switch between Vertical (V) and Horizontal (H) folds to flood every quadrant.",
+      clocks: [
+        { nx: -0.52, ny: -0.46, filled: true, speed: 1.3, arcWidth: 0.86, targetAngle: -Math.PI / 2, startAngle: 1.1 },
+        { nx: 0.52, ny: -0.46, filled: false, speed: -1.2, arcWidth: 0.86, targetAngle: Math.PI / 4, startAngle: -1.4 },
+        { nx: -0.52, ny: 0.46, filled: false, speed: 1.2, arcWidth: 0.86, targetAngle: (3 * Math.PI) / 4, startAngle: 0.4 },
+        { nx: 0.52, ny: 0.46, filled: false, speed: -1.35, arcWidth: 0.86, targetAngle: Math.PI / 2, startAngle: -2.6 },
+      ],
+    },
+    {
+      name: "Spring Tide",
+      axes: ["v", "h"],
+      timeLimit: 80,
+      hint: "Overlapping two lit clocks lets you lock both with one 2× Resonance Chime.",
+      clocks: [
+        { nx: -0.68, ny: -0.46, filled: true, speed: 1.38, arcWidth: 0.82, targetAngle: -Math.PI / 2, startAngle: 0.1 },
+        { nx: -0.24, ny: -0.46, filled: false, speed: -1.3, arcWidth: 0.82, targetAngle: 0, startAngle: 1.9 },
+        { nx: 0.24, ny: -0.46, filled: true, speed: 1.3, arcWidth: 0.82, targetAngle: Math.PI, startAngle: -1.1 },
+        { nx: 0.68, ny: -0.46, filled: false, speed: -1.38, arcWidth: 0.82, targetAngle: -Math.PI / 2, startAngle: 2.6 },
+        { nx: -0.68, ny: 0.46, filled: false, speed: -1.25, arcWidth: 0.82, targetAngle: Math.PI / 2, startAngle: -0.5 },
+        { nx: 0.68, ny: 0.46, filled: true, speed: 1.25, arcWidth: 0.82, targetAngle: Math.PI / 2, startAngle: 1.3 },
+      ],
+    },
+    {
+      name: "Equinox Orrery",
+      axes: ["v", "h"],
+      timeLimit: 92,
+      hint: "Master both creases as the tide quickens. Chime folded pairs for huge bonuses!",
+      clocks: [
+        { nx: -0.7, ny: -0.48, filled: true, speed: 1.48, arcWidth: 0.78, targetAngle: -Math.PI / 2, startAngle: 0.8 },
+        { nx: -0.25, ny: -0.48, filled: false, speed: -1.35, arcWidth: 0.78, targetAngle: 0.4, startAngle: -1.9 },
+        { nx: 0.25, ny: -0.48, filled: false, speed: 1.35, arcWidth: 0.78, targetAngle: Math.PI - 0.4, startAngle: 2.2 },
+        { nx: 0.7, ny: -0.48, filled: false, speed: -1.48, arcWidth: 0.78, targetAngle: -Math.PI / 2, startAngle: -0.6 },
+        { nx: -0.7, ny: 0.48, filled: false, speed: -1.4, arcWidth: 0.78, targetAngle: Math.PI / 2, startAngle: 1.7 },
+        { nx: -0.25, ny: 0.48, filled: true, speed: 1.32, arcWidth: 0.78, targetAngle: -0.5, startAngle: 0.2 },
+        { nx: 0.25, ny: 0.48, filled: false, speed: -1.32, arcWidth: 0.78, targetAngle: Math.PI + 0.5, startAngle: -2.4 },
+        { nx: 0.7, ny: 0.48, filled: true, speed: 1.4, arcWidth: 0.78, targetAngle: Math.PI / 2, startAngle: 2.9 },
+      ],
+    },
+  ];
+
+  function buildChart(levelNumber) {
+    if (levelNumber <= CHARTS.length) {
+      return CHARTS[levelNumber - 1];
+    }
+    // Endless symmetrical procedural charts
+    const extra = levelNumber - CHARTS.length;
+    const cols = 4;
+    const rows = 2;
+    const xs = [-0.72, -0.25, 0.25, 0.72];
+    const ys = [-0.48, 0.48];
+    const speedBase = Math.min(2.25, 1.45 + extra * 0.12);
+    const arcW = Math.max(0.56, 0.76 - extra * 0.03);
+    const clocks = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const filled = (r === 0 && c === 0) || (r === 1 && c === cols - 1);
+        const dir = (r + c) % 2 === 0 ? 1 : -1;
+        clocks.push({
+          nx: xs[c],
+          ny: ys[r],
+          filled,
+          speed: dir * (speedBase + ((r * 3 + c) % 3) * 0.1),
+          arcWidth: arcW,
+          targetAngle: ((c * Math.PI) / 2 + (r === 1 ? Math.PI / 2 : 0)) % TAU,
+          startAngle: (c * 1.15 + r * 2.1 + extra * 0.7) % TAU,
+        });
+      }
+    }
+    return {
+      name: `Endless Tide ${extra}`,
+      axes: ["v", "h"],
+      timeLimit: Math.max(55, 88 - extra * 3),
+      hint: "Endless cycle — fold to flood dry dials and chain resonance chimes!",
+      clocks,
+    };
+  }
+
+  // ---------------------------------------------------------
+  // Game State
+  // ---------------------------------------------------------
+  const state = {
+    mode: "title", // 'title' | 'playing' | 'clear' | 'over'
+    level: 1,
+    score: 0,
+    foldsThisLevel: 0,
+    timeLeft: 60,
+    timeLimit: 60,
+    axis: "v", // 'v' | 'h'
+    allowedAxes: ["v"],
+    folded: false,
+    foldProgress: 0, // 0 = open, 1 = folded
+    targetFoldProgress: 0,
+    foldTransferDone: false,
+    clocks: [],
+    particles: [],
+    ripples: [],
+    floats: [],
+    ambientBubbles: [],
+    elapsed: 0,
+    screenShake: 0,
+    combo: 0,
+    hoveredClockId: -1,
+    chartName: "",
+  };
+
+  // Layout metrics calculated on resize
+  const layout = {
+    w: 1280,
+    h: 720,
+    dpr: 1,
+    cx: 640,
+    cy: 360,
+    boardW: 760,
+    boardH: 420,
+    clockRadius: 68,
+  };
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+
+    layout.w = w;
+    layout.h = h;
+    layout.dpr = dpr;
+    layout.cx = w * 0.5;
+    layout.cy = h * 0.49;
+
+    const availW = Math.min(w - 84, 920);
+    const availH = Math.min(h - 210, 500);
+    layout.boardW = Math.max(300, availW);
+    layout.boardH = Math.max(240, availH);
+
+    // Compute clock radius cleanly based on current clock count
+    const count = state.clocks.length || 2;
+    const baseR = Math.min(layout.boardW / (count >= 6 ? 7.2 : 5.1), layout.boardH / 3.4);
+    layout.clockRadius = clamp(baseR, 38, 78);
+
+    positionClocks();
+  }
+
+  function positionClocks() {
+    for (const c of state.clocks) {
+      c.homeX = layout.cx + c.nx * (layout.boardW * 0.46);
+      c.homeY = layout.cy + c.ny * (layout.boardH * 0.44);
+    }
+  }
+
+  // Seed subtle floating sea motes
+  function seedBubbles() {
+    state.ambientBubbles = [];
+    for (let i = 0; i < 34; i++) {
+      state.ambientBubbles.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.2 + Math.random() * 2.8,
+        speed: 0.008 + Math.random() * 0.018,
+        drift: Math.random() * TAU,
+        alpha: 0.08 + Math.random() * 0.2,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------
+  // Level Lifecycle
+  // ---------------------------------------------------------
+  function loadLevel(levelNum) {
+    const def = buildChart(levelNum);
+    state.level = levelNum;
+    state.chartName = def.name;
+    state.allowedAxes = [...def.axes];
+    state.axis = def.axes[0];
+    state.folded = false;
+    state.foldProgress = 0;
+    state.targetFoldProgress = 0;
+    state.foldTransferDone = false;
+    state.foldsThisLevel = 0;
+    state.combo = 0;
+    state.timeLimit = def.timeLimit;
+    state.timeLeft = def.timeLimit;
+    state.ripples = [];
+    state.particles = [];
+    state.floats = [];
+
+    state.clocks = def.clocks.map((c, idx) => ({
+      id: idx,
+      nx: c.nx,
+      ny: c.ny,
+      homeX: 0,
+      homeY: 0,
+      angle: c.startAngle,
+      speed: c.speed,
+      targetAngle: c.targetAngle,
+      arcWidth: c.arcWidth,
+      filled: c.filled,
+      fillLevel: c.filled ? 1 : 0, // animated 0..1 water height
+      locked: false,
+      lockPulse: 0,
+      missFlash: 0,
+      transferFlash: 0,
+      wavePhase: idx * 1.37,
+    }));
+
+    resize();
+    updateHUD();
+    hintPill.textContent = def.hint;
+    syncAxisUI();
+    syncFoldButtonUI();
+  }
+
+  function startNewGame() {
+    audio.ensure();
+    state.score = 0;
+    state.mode = "playing";
+    loadLevel(1);
+    overlayTitle.classList.add("hidden");
+    overlayClear.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    hudTop.classList.remove("hidden");
+    hudBottom.classList.remove("hidden");
+  }
+
+  function retryCurrentLevel() {
+    audio.ensure();
+    state.mode = "playing";
+    loadLevel(state.level);
+    overlayClear.classList.add("hidden");
+    overlayOver.classList.add("hidden");
+    hudTop.classList.remove("hidden");
+    hudBottom.classList.remove("hidden");
+  }
+
+  function nextLevel() {
+    audio.ensure();
+    state.mode = "playing";
+    loadLevel(state.level + 1);
+    overlayClear.classList.add("hidden");
+    hudTop.classList.remove("hidden");
+    hudBottom.classList.remove("hidden");
+  }
+
+  function triggerLevelClear() {
+    state.mode = "clear";
+    const tideBonus = Math.round(state.timeLeft * 12);
+    const foldBonus = Math.max(0, 150 - state.foldsThisLevel * 18);
+    state.score += tideBonus + foldBonus;
+
+    clearTitle.textContent = `Chart ${toRoman(state.level)} Cleared`;
+    clearScore.textContent = String(state.score);
+    clearBonus.textContent = `+${tideBonus + foldBonus}`;
+    clearFolds.textContent = String(state.foldsThisLevel);
+
+    audio.playLevelClear();
+    updateHUD();
+    setTimeout(() => {
+      if (state.mode === "clear") {
+        overlayClear.classList.remove("hidden");
+      }
+    }, 450);
+  }
+
+  function triggerGameOver() {
+    state.mode = "over";
+    overLevel.textContent = String(state.level);
+    overScore.textContent = String(state.score);
+    overlayOver.classList.remove("hidden");
+  }
+
+  // ---------------------------------------------------------
+  // Fold Mechanics & Tide Transfer
+  // ---------------------------------------------------------
+  function toggleFold() {
+    if (state.mode !== "playing") return;
+    state.folded = !state.folded;
+    state.targetFoldProgress = state.folded ? 1 : 0;
+    state.foldTransferDone = false;
+    if (state.folded) {
+      state.foldsThisLevel += 1;
+    }
+    audio.playFold(state.folded);
+    syncFoldButtonUI();
+  }
+
+  function setAxis(axis) {
+    if (state.mode !== "playing") return;
+    if (!state.allowedAxes.includes(axis)) return;
+    if (state.axis === axis) return;
+    // Unfold smoothly before switching axes
+    if (state.folded) {
+      state.folded = false;
+      state.targetFoldProgress = 0;
+      state.foldProgress = 0;
+      syncFoldButtonUI();
+    }
+    state.axis = axis;
+    syncAxisUI();
+    audio.playFold(false);
+  }
+
+  function syncAxisUI() {
+    if (state.allowedAxes.length > 1) {
+      axisToggle.classList.remove("hidden");
+    } else {
+      axisToggle.classList.add("hidden");
+    }
+    btnAxisV.classList.toggle("active", state.axis === "v");
+    btnAxisH.classList.toggle("active", state.axis === "h");
+  }
+
+  function syncFoldButtonUI() {
+    btnFold.classList.toggle("folded", state.folded);
+    foldLabel.textContent = state.folded ? "UNFOLD CHART" : "FOLD CHART";
+  }
+
+  // Returns screen coordinates & scale for a clock given foldProgress (0..1)
+  function getClockTransform(clock, progress = state.foldProgress) {
+    const theta = progress * Math.PI; // 0 -> PI
+    const cosT = Math.cos(theta);
+    let x = clock.homeX;
+    let y = clock.homeY;
+    let scaleX = 1;
+    let scaleY = 1;
+    let isMovingFlap = false;
+    let backSide = false;
+
+    if (state.axis === "v") {
+      // Left half folds over onto Right half
+      if (clock.nx < 0) {
+        isMovingFlap = true;
+        const dx = clock.homeX - layout.cx;
+        x = layout.cx + dx * cosT;
+        scaleX = Math.max(0.06, Math.abs(cosT));
+        backSide = cosT > 0 ? false : true;
+      }
+    } else {
+      // Top half folds down onto Bottom half
+      if (clock.ny < 0) {
+        isMovingFlap = true;
+        const dy = clock.homeY - layout.cy;
+        y = layout.cy + dy * cosT;
+        scaleY = Math.max(0.06, Math.abs(cosT));
+        backSide = cosT > 0 ? false : true;
+      }
+    }
+
+    return { x, y, scaleX, scaleY, isMovingFlap, backSide, sinT: Math.sin(theta) };
+  }
+
+  // Check overlapping pairs once fold lands
+  function resolveFoldTransfer() {
+    const threshold = layout.clockRadius * 0.95;
+    let transferred = 0;
+
+    for (let i = 0; i < state.clocks.length; i++) {
+      for (let j = i + 1; j < state.clocks.length; j++) {
+        const a = state.clocks[i];
+        const b = state.clocks[j];
+        const ta = getClockTransform(a, 1);
+        const tb = getClockTransform(b, 1);
+        const dist = Math.hypot(ta.x - tb.x, ta.y - tb.y);
+        if (dist <= threshold) {
+          if (a.filled && !b.filled) {
+            b.filled = true;
+            b.transferFlash = 1;
+            a.transferFlash = 0.65;
+            spawnBurst(tb.x, tb.y, "#4de0d8", 18);
+            addFloat(tb.x, tb.y - layout.clockRadius * 0.7, "FLOODED", "#4de0d8");
+            transferred++;
+          } else if (b.filled && !a.filled) {
+            a.filled = true;
+            a.transferFlash = 1;
+            b.transferFlash = 0.65;
+            spawnBurst(ta.x, ta.y, "#4de0d8", 18);
+            addFloat(ta.x, ta.y - layout.clockRadius * 0.7, "FLOODED", "#4de0d8");
+            transferred++;
+          }
+        }
+      }
+    }
+
+    if (transferred > 0) {
+      audio.playTransfer();
+      state.screenShake = Math.min(8, 3 + transferred * 1.5);
+    }
+  }
+
+  // Check if a clock hand is inside its golden arc
+  function isInTargetArc(clock) {
+    return angleDiff(clock.angle, clock.targetAngle) <= clock.arcWidth * 0.54;
+  }
+
+  // Check if a clock is overlapped with another clock right now
+  function getOverlappingClocks(targetClock) {
+    const tt = getClockTransform(targetClock);
+    const hits = [];
+    for (const c of state.clocks) {
+      const tc = getClockTransform(c);
+      if (Math.hypot(tc.x - tt.x, tc.y - tt.y) <= layout.clockRadius * 0.92) {
+        hits.push(c);
+      }
+    }
+    return hits;
+  }
+
+  // ---------------------------------------------------------
+  // Particle / FX Helpers
+  // ---------------------------------------------------------
+  function spawnBurst(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = (TAU * i) / count + (Math.random() - 0.5) * 0.35;
+      const spd = 65 + Math.random() * 140;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 2 + Math.random() * 3.2,
+        life: 0.48 + Math.random() * 0.36,
+        maxLife: 0.84,
+        color,
+      });
+    }
+  }
+
+  function addRipple(x, y, color) {
+    state.ripples.push({
+      x,
+      y,
+      r: layout.clockRadius * 0.55,
+      maxR: layout.clockRadius * 1.85,
+      alpha: 0.85,
+      color,
+    });
+  }
+
+  function addFloat(x, y, text, color) {
+    state.floats.push({
+      x,
+      y,
+      vy: -48,
+      text,
+      color,
+      life: 0.95,
+      maxLife: 0.95,
+    });
+  }
+
+  // ---------------------------------------------------------
+  // Input Handling (Mouse / Touch / Keyboard)
+  // ---------------------------------------------------------
+  function findClockAt(px, py) {
+    const hitR = layout.clockRadius * 1.06;
+    // Check top-most clocks first (moving flap renders on top when folding/folded)
+    const ordered = [...state.clocks].sort((a, b) => {
+      const ta = getClockTransform(a);
+      const tb = getClockTransform(b);
+      if (ta.isMovingFlap !== tb.isMovingFlap) return ta.isMovingFlap ? -1 : 1;
+      return 0;
+    });
+    for (const c of ordered) {
+      const tc = getClockTransform(c);
+      const dx = (px - tc.x) / Math.max(0.45, tc.scaleX);
+      const dy = (py - tc.y) / Math.max(0.45, tc.scaleY);
+      if (Math.hypot(dx, dy) <= hitR) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  function handleCanvasClick(px, py) {
+    if (state.mode !== "playing") return;
+    audio.ensure();
+
+    const clicked = findClockAt(px, py);
+    if (!clicked) {
+      // Allow clicking near the crease seam to fold/unfold
+      const nearCrease =
+        state.axis === "v"
+          ? Math.abs(px - layout.cx) < 28 && Math.abs(py - layout.cy) < layout.boardH * 0.58
+          : Math.abs(py - layout.cy) < 28 && Math.abs(px - layout.cx) < layout.boardW * 0.58;
+      if (nearCrease) {
+        toggleFold();
+      }
+      return;
+    }
+
+    const tc = getClockTransform(clicked);
+    const group = getOverlappingClocks(clicked);
+
+    // Filter actionable (filled & unlocked) clocks under the click
+    const candidates = group.filter((c) => c.filled && !c.locked);
+    if (candidates.length === 0) {
+      if (group.some((c) => !c.filled)) {
+        clicked.missFlash = 0.7;
+        audio.playMiss();
+        addFloat(tc.x, tc.y - layout.clockRadius * 0.75, "FOLD TO FLOOD", "#9cb4be");
+      }
+      return;
+    }
+
+    // Lock any candidate whose hand is inside the target arc
+    const inArc = candidates.filter((c) => isInTargetArc(c));
+    if (inArc.length > 0) {
+      const doubled = inArc.length >= 2;
+      const lockedBefore = state.clocks.filter((c) => c.locked).length;
+      for (const c of inArc) {
+        c.locked = true;
+        c.angle = c.targetAngle;
+        c.lockPulse = 1;
+      }
+
+      state.combo += inArc.length;
+      const pts = inArc.length * 100 * (doubled ? 2 : 1) + Math.min(state.combo, 8) * 15;
+      state.score += pts;
+      state.screenShake = doubled ? 7 : 3.5;
+
+      audio.playChime(lockedBefore, doubled);
+      spawnBurst(tc.x, tc.y, doubled ? "#4de0d8" : "#f7dfa0", doubled ? 26 : 16);
+      addRipple(tc.x, tc.y, doubled ? "#4de0d8" : "#f7dfa0");
+      addFloat(
+        tc.x,
+        tc.y - layout.clockRadius * 0.85,
+        doubled ? `2× RESONANCE +${pts}` : `+${pts}`,
+        doubled ? "#4de0d8" : "#f7dfa0"
+      );
+
+      updateHUD();
+
+      // Check chart clear
+      if (state.clocks.every((c) => c.locked)) {
+        triggerLevelClear();
+      }
+    } else {
+      // Missed the golden window
+      for (const c of candidates) {
+        c.missFlash = 0.85;
+      }
+      state.combo = 0;
+      state.timeLeft = Math.max(0, state.timeLeft - 1.5);
+      audio.playMiss();
+      addRipple(tc.x, tc.y, "rgba(240, 130, 95, 0.7)");
+      addFloat(tc.x, tc.y - layout.clockRadius * 0.75, "WAIT FOR ARC", "#f09f6d");
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    handleCanvasClick(e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = findClockAt(e.clientX - rect.left, e.clientY - rect.top);
+    state.hoveredClockId = hit ? hit.id : -1;
+    canvas.style.cursor = hit ? "pointer" : "default";
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.key === "f" || e.key === "F") {
+      if (state.mode === "playing") {
+        e.preventDefault();
+        toggleFold();
+      } else if (state.mode === "title" && e.code === "Space") {
+        e.preventDefault();
+        startNewGame();
+      } else if (state.mode === "clear" && e.code === "Space") {
+        e.preventDefault();
+        nextLevel();
+      }
+    } else if (e.key === "v" || e.key === "V") {
+      setAxis("v");
+    } else if (e.key === "h" || e.key === "H") {
+      setAxis("h");
+    } else if (e.key === "r" || e.key === "R") {
+      if (state.mode === "playing" || state.mode === "over") {
+        retryCurrentLevel();
+      }
+    } else if (e.key === "m" || e.key === "M") {
+      toggleMute();
+    }
+  });
+
+  function toggleMute() {
+    audio.muted = !audio.muted;
+    muteIcon.innerHTML = audio.muted ? "&#128263;" : "&#128266;";
+  }
+
+  btnPlay.addEventListener("click", startNewGame);
+  btnNext.addEventListener("click", nextLevel);
+  btnRetryLevel.addEventListener("click", retryCurrentLevel);
+  btnRestartGame.addEventListener("click", startNewGame);
+  btnFold.addEventListener("click", toggleFold);
+  btnAxisV.addEventListener("click", () => setAxis("v"));
+  btnAxisH.addEventListener("click", () => setAxis("h"));
+  btnMute.addEventListener("click", toggleMute);
+  btnRestart.addEventListener("click", retryCurrentLevel);
+  window.addEventListener("resize", resize);
+
+  // ---------------------------------------------------------
+  // HUD Sync
+  // ---------------------------------------------------------
+  function updateHUD() {
+    const lockedCount = state.clocks.filter((c) => c.locked).length;
+    hudLevel.textContent = `${state.level}`;
+    hudLocked.textContent = `${lockedCount} / ${state.clocks.length}`;
+    hudScore.textContent = String(state.score);
+
+    const pct = clamp((state.timeLeft / Math.max(1, state.timeLimit)) * 100, 0, 100);
+    hudTideFill.style.width = `${pct}%`;
+    hudTideFill.classList.toggle("low", pct < 25);
+  }
+
+  // ---------------------------------------------------------
+  // Update Loop
+  // ---------------------------------------------------------
+  let lastTime = performance.now();
+
+  function update(dt) {
+    state.elapsed += dt;
+
+    // Smooth fold animation
+    const prevFold = state.foldProgress;
+    state.foldProgress = lerp(state.foldProgress, state.targetFoldProgress, Math.min(1, dt * 8.5));
+    if (Math.abs(state.foldProgress - state.targetFoldProgress) < 0.004) {
+      state.foldProgress = state.targetFoldProgress;
+    }
+
+    // Trigger water transfer as the fold lands
+    if (state.folded && !state.foldTransferDone && state.foldProgress >= 0.92 && prevFold < 0.98) {
+      state.foldTransferDone = true;
+      resolveFoldTransfer();
+    }
+
+    // Screen shake decay
+    state.screenShake = Math.max(0, state.screenShake - dt * 26);
+
+    // Update tide countdown during play
+    if (state.mode === "playing") {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      updateHUD();
+      if (state.timeLeft <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    // Update clocks
+    for (const c of state.clocks) {
+      if (!c.locked) {
+        // Slight slow-motion grace while folded so double chimes feel great
+        const tempo = state.folded ? 0.84 : 1.0;
+        c.angle = normalizeAngle(c.angle + c.speed * tempo * dt);
+      }
+      c.wavePhase += dt * (c.filled ? 2.4 : 1.0);
+      c.fillLevel = lerp(c.fillLevel, c.filled ? 1 : 0, Math.min(1, dt * 5.2));
+      c.lockPulse = Math.max(0, c.lockPulse - dt * 1.6);
+      c.missFlash = Math.max(0, c.missFlash - dt * 2.8);
+      c.transferFlash = Math.max(0, c.transferFlash - dt * 1.9);
+    }
+
+    // Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Ripples
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const r = state.ripples[i];
+      r.r = lerp(r.r, r.maxR, Math.min(1, dt * 4.5));
+      r.alpha -= dt * 1.25;
+      if (r.alpha <= 0) state.ripples.splice(i, 1);
+    }
+
+    // Floating labels
+    for (let i = state.floats.length - 1; i >= 0; i--) {
+      const f = state.floats[i];
+      f.y += f.vy * dt;
+      f.vy *= 0.96;
+      f.life -= dt;
+      if (f.life <= 0) state.floats.splice(i, 1);
+    }
+
+    // Ambient ocean motes
+    for (const b of state.ambientBubbles) {
+      b.y -= b.speed * dt;
+      b.drift += dt * 0.7;
+      if (b.y < -0.05) {
+        b.y = 1.05;
+        b.x = Math.random();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------
+  // Canvas Rendering
+  // ---------------------------------------------------------
+  function drawBackground() {
+    const { w, h, cx, cy } = layout;
+
+    // Deep maritime gradient
+    const bg = ctx.createRadialGradient(cx, cy * 0.9, 40, cx, cy, Math.max(w, h) * 0.72);
+    bg.addColorStop(0, "#143444");
+    bg.addColorStop(0.48, "#0c222e");
+    bg.addColorStop(1, "#061117");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle rising caustics waves along bottom horizon
+    ctx.save();
+    ctx.globalAlpha = 0.09;
+    for (let band = 0; band < 3; band++) {
+      ctx.beginPath();
+      const baseY = h * (0.76 + band * 0.08);
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 28) {
+        const y =
+          baseY +
+          Math.sin(x * 0.008 + state.elapsed * (0.65 + band * 0.18) + band * 1.4) * (14 + band * 4);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = band === 0 ? "#4de0d8" : "#258796";
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle compass rose rings behind the chart
+    ctx.save();
+    ctx.translate(cx, cy);
+    const roseR = Math.min(layout.boardW, layout.boardH) * 0.62;
+    ctx.strokeStyle = "rgba(224, 184, 107, 0.1)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, roseR, 0, TAU);
+    ctx.stroke();
+
+    ctx.setLineDash([4, 9]);
+    ctx.beginPath();
+    ctx.arc(0, 0, roseR * 1.24, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 16; i++) {
+      const a = (TAU * i) / 16 + state.elapsed * 0.012;
+      const inner = i % 4 === 0 ? roseR * 0.86 : roseR * 0.94;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * (roseR * 1.04), Math.sin(a) * (roseR * 1.04));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Ambient floating sea motes
+    for (const b of state.ambientBubbles) {
+      const bx = b.x * w + Math.sin(b.drift) * 14;
+      const by = b.y * h;
+      ctx.fillStyle = `rgba(142, 238, 232, ${b.alpha})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, b.r, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  function drawChartBoard() {
+    const { cx, cy, boardW, boardH } = layout;
+    const hw = boardW * 0.56;
+    const hh = boardH * 0.56;
+    const p = state.foldProgress;
+    const cosT = Math.cos(p * Math.PI);
+
+    ctx.save();
+
+    // Stationary half of the chart
+    ctx.beginPath();
+    if (state.axis === "v") {
+      roundRectPath(ctx, cx, cy - hh, hw, hh * 2, 24, [0, 24, 24, 0]);
+    } else {
+      roundRectPath(ctx, cx - hw, cy, hw * 2, hh, 24, [0, 0, 24, 24]);
+    }
+    ctx.fillStyle = "rgba(13, 34, 46, 0.52)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(224, 184, 107, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Folding flap half of the chart (with 3D foreshortening)
+    ctx.save();
+    ctx.beginPath();
+    if (state.axis === "v") {
+      const flapW = hw * cosT;
+      const xStart = Math.min(cx, cx - flapW);
+      roundRectPath(
+        ctx,
+        xStart,
+        cy - hh,
+        Math.abs(flapW),
+        hh * 2,
+        24,
+        cosT >= 0 ? [24, 0, 0, 24] : [0, 24, 24, 0]
+      );
+    } else {
+      const flapH = hh * cosT;
+      const yStart = Math.min(cy, cy - flapH);
+      roundRectPath(
+        ctx,
+        cx - hw,
+        yStart,
+        hw * 2,
+        Math.abs(flapH),
+        24,
+        cosT >= 0 ? [24, 24, 0, 0] : [0, 0, 24, 24]
+      );
+    }
+    const shade = Math.sin(p * Math.PI);
+    ctx.fillStyle =
+      cosT >= 0
+        ? `rgba(${Math.round(13 + shade * 18)}, ${Math.round(36 + shade * 24)}, ${Math.round(48 + shade * 24)}, 0.56)`
+        : `rgba(22, 62, 74, ${0.42 + shade * 0.22})`;
+    ctx.fill();
+    ctx.strokeStyle =
+      p > 0.1 ? "rgba(77, 224, 216, 0.55)" : "rgba(224, 184, 107, 0.28)";
+    ctx.lineWidth = p > 0.1 ? 2 : 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle fold-pairing guide arcs between dry & full twins when unfolded
+    if (p < 0.25 && state.mode === "playing") {
+      drawPairingGuides();
+    }
+
+    // Glowing brass fold crease seam
+    ctx.save();
+    ctx.strokeStyle = state.folded ? "rgba(77, 224, 216, 0.9)" : "rgba(247, 223, 160, 0.65)";
+    ctx.lineWidth = state.folded ? 3 : 2;
+    ctx.setLineDash([10, 9]);
+    ctx.beginPath();
+    if (state.axis === "v") {
+      ctx.moveTo(cx, cy - hh - 10);
+      ctx.lineTo(cx, cy + hh + 10);
+    } else {
+      ctx.moveTo(cx - hw - 10, cy);
+      ctx.lineTo(cx + hw + 10, cy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Brass hinge medallions at crease ends
+    const endPoints =
+      state.axis === "v"
+        ? [
+            [cx, cy - hh],
+            [cx, cy + hh],
+          ]
+        : [
+            [cx - hw, cy],
+            [cx + hw, cy],
+          ];
+    for (const [ex, ey] of endPoints) {
+      ctx.fillStyle = state.folded ? "#4de0d8" : "#e0b86b";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 5.5, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "#08161e";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawPairingGuides() {
+    ctx.save();
+    ctx.setLineDash([4, 7]);
+    ctx.lineWidth = 1.25;
+    for (const a of state.clocks) {
+      if (!a.filled || a.locked) continue;
+      for (const b of state.clocks) {
+        if (b.filled || b.locked) continue;
+        const mirrors =
+          state.axis === "v"
+            ? Math.abs(a.nx + b.nx) < 0.08 && Math.abs(a.ny - b.ny) < 0.08
+            : Math.abs(a.ny + b.ny) < 0.08 && Math.abs(a.nx - b.nx) < 0.08;
+        if (mirrors) {
+          ctx.strokeStyle = `rgba(77, 224, 216, ${0.22 + Math.sin(state.elapsed * 3) * 0.1})`;
+          ctx.beginPath();
+          ctx.moveTo(a.homeX, a.homeY);
+          const midX = (a.homeX + b.homeX) * 0.5;
+          const midY = (a.homeY + b.homeY) * 0.5;
+          if (state.axis === "v") {
+            ctx.quadraticCurveTo(midX, midY - 28, b.homeX, b.homeY);
+          } else {
+            ctx.quadraticCurveTo(midX - 28, midY, b.homeX, b.homeY);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function roundRectPath(c, x, y, w, h, r, radii) {
+    const [tl, tr, br, bl] = radii || [r, r, r, r];
+    const rx = Math.min(r, w / 2, h / 2);
+    const rtl = Math.min(tl, rx);
+    const rtr = Math.min(tr, rx);
+    const rbr = Math.min(br, rx);
+    const rbl = Math.min(bl, rx);
+    c.moveTo(x + rtl, y);
+    c.lineTo(x + w - rtr, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rtr);
+    c.lineTo(x + w, y + h - rbr);
+    c.quadraticCurveTo(x + w, y + h, x + w - rbr, y + h);
+    c.lineTo(x + rbl, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rbl);
+    c.lineTo(x, y + rtl);
+    c.quadraticCurveTo(x, y, x + rtl, y);
+    c.closePath();
+  }
+
+  function drawClock(clock) {
+    const t = getClockTransform(clock);
+    const r = layout.clockRadius;
+    const isHovered = state.hoveredClockId === clock.id && state.mode === "playing";
+    const inArc = clock.filled && !clock.locked && isInTargetArc(clock);
+
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.scale(t.scaleX, t.scaleY);
+
+    // Subtle lift shadow during fold
+    if (t.isMovingFlap && t.sinT > 0.05) {
+      ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+      ctx.shadowBlur = 18 * t.sinT;
+      ctx.shadowOffsetY = 10 * t.sinT;
+    }
+
+    // Hover / locked / in-arc glow ring
+    if (clock.locked) {
+      const g = ctx.createRadialGradient(0, 0, r * 0.7, 0, 0, r * (1.28 + clock.lockPulse * 0.25));
+      g.addColorStop(0, "rgba(247, 223, 160, 0.45)");
+      g.addColorStop(1, "rgba(247, 223, 160, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (1.28 + clock.lockPulse * 0.25), 0, TAU);
+      ctx.fill();
+    } else if (inArc) {
+      const g = ctx.createRadialGradient(0, 0, r * 0.78, 0, 0, r * 1.24);
+      g.addColorStop(0, "rgba(77, 224, 216, 0.42)");
+      g.addColorStop(1, "rgba(77, 224, 216, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.24, 0, TAU);
+      ctx.fill();
+    }
+
+    // Clock glass face fill
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fillStyle = clock.filled
+      ? clock.locked
+        ? "rgba(28, 56, 62, 0.92)"
+        : "rgba(9, 28, 39, 0.88)"
+      : "rgba(10, 22, 30, 0.58)";
+    ctx.fill();
+
+    // Animated tide water inside clock dial
+    if (clock.fillLevel > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 4, 0, TAU);
+      ctx.clip();
+
+      const waterY = r - clock.fillLevel * r * 1.16;
+      const waterGrad = ctx.createLinearGradient(0, waterY - 12, 0, r);
+      if (clock.locked) {
+        waterGrad.addColorStop(0, "rgba(247, 223, 160, 0.58)");
+        waterGrad.addColorStop(1, "rgba(196, 146, 60, 0.42)");
+      } else {
+        waterGrad.addColorStop(0, "rgba(77, 224, 216, 0.55)");
+        waterGrad.addColorStop(1, "rgba(18, 96, 118, 0.65)");
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(-r, r);
+      for (let x = -r; x <= r; x += 6) {
+        const y = waterY + Math.sin(x * 0.09 + clock.wavePhase) * (clock.locked ? 2.5 : 5);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(r, r);
+      ctx.closePath();
+      ctx.fillStyle = waterGrad;
+      ctx.fill();
+
+      // Crest highlight line
+      ctx.beginPath();
+      for (let x = -r; x <= r; x += 6) {
+        const y = waterY + Math.sin(x * 0.09 + clock.wavePhase) * (clock.locked ? 2.5 : 5);
+        if (x === -r) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = clock.locked ? "rgba(255, 244, 204, 0.85)" : "rgba(182, 255, 247, 0.82)";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Outer brass bezel (dashed if dry!)
+    ctx.shadowColor = "transparent";
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    if (!clock.filled) {
+      ctx.setLineDash([7, 6]);
+      ctx.strokeStyle = "rgba(156, 180, 190, 0.55)";
+      ctx.lineWidth = 2.5;
+    } else if (clock.locked) {
+      ctx.strokeStyle = "#f7dfa0";
+      ctx.lineWidth = 4.2;
+    } else if (clock.missFlash > 0) {
+      ctx.strokeStyle = `rgba(240, 128, 90, ${0.55 + clock.missFlash * 0.45})`;
+      ctx.lineWidth = 3.8;
+    } else if (inArc) {
+      ctx.strokeStyle = "#4de0d8";
+      ctx.lineWidth = 4;
+    } else {
+      ctx.strokeStyle = isHovered ? "#f7dfa0" : "#cfa457";
+      ctx.lineWidth = isHovered ? 3.8 : 3.2;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner filigree ring
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 9, 0, TAU);
+    ctx.strokeStyle = clock.filled ? "rgba(224, 184, 107, 0.35)" : "rgba(156, 180, 190, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 12 dial tick marks
+    for (let i = 0; i < 12; i++) {
+      const a = (TAU * i) / 12;
+      const major = i % 3 === 0;
+      const r1 = r - (major ? 14 : 10);
+      const r2 = r - 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.strokeStyle = clock.filled
+        ? major
+          ? "rgba(247, 223, 160, 0.9)"
+          : "rgba(224, 184, 107, 0.45)"
+        : "rgba(156, 180, 190, 0.3)";
+      ctx.lineWidth = major ? 2.2 : 1.1;
+      ctx.stroke();
+    }
+
+    // Target golden tide arc on bezel
+    const arcR = r - 3;
+    const half = clock.arcWidth * 0.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, arcR, clock.targetAngle - half, clock.targetAngle + half);
+    if (!clock.filled) {
+      ctx.strokeStyle = "rgba(156, 180, 190, 0.28)";
+      ctx.lineWidth = 5;
+    } else if (clock.locked) {
+      ctx.strokeStyle = "#f7dfa0";
+      ctx.lineWidth = 7.5;
+    } else if (inArc) {
+      ctx.strokeStyle = "#4de0d8";
+      ctx.lineWidth = 9;
+    } else {
+      ctx.strokeStyle = "#e8c06c";
+      ctx.lineWidth = 7.5;
+    }
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Clock tide hand
+    const handLen = r - 12;
+    ctx.save();
+    ctx.rotate(clock.angle);
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(handLen, 0);
+    ctx.strokeStyle = !clock.filled
+      ? "rgba(156, 180, 190, 0.55)"
+      : clock.locked
+        ? "#f7dfa0"
+        : inArc
+          ? "#e6fffd"
+          : "#f4f1e6";
+    ctx.lineWidth = clock.locked ? 4 : 3.2;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Arrowhead pearl tip on the hand
+    ctx.fillStyle = clock.locked ? "#f7dfa0" : inArc ? "#4de0d8" : "#f4f1e6";
+    ctx.beginPath();
+    ctx.arc(handLen - 2, 0, clock.filled ? 4.2 : 2.8, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // Center brass pivot pin
+    ctx.fillStyle = clock.locked ? "#f7dfa0" : clock.filled ? "#e0b86b" : "#7e96a1";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "#08161e";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Tiny status glyph for dry or locked clocks
+    if (!clock.filled) {
+      ctx.font = `700 ${Math.max(9, Math.round(r * 0.17))}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(176, 204, 214, 0.78)";
+      ctx.fillText("DRY", 0, r * 0.42);
+    } else if (clock.locked) {
+      ctx.font = `700 ${Math.max(10, Math.round(r * 0.18))}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff4d1";
+      ctx.fillText("✦", 0, r * 0.42);
+    }
+
+    // Flood flash overlay
+    if (clock.transferFlash > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, 0, TAU);
+      ctx.strokeStyle = `rgba(77, 224, 216, ${clock.transferFlash})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawFX() {
+    // Ripples
+    for (const rp of state.ripples) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rp.alpha);
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating score/status labels
+    for (const f of state.floats) {
+      const a = clamp(f.life / f.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.save();
+    ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+
+    if (state.screenShake > 0.1) {
+      const sx = (Math.random() - 0.5) * state.screenShake * 1.4;
+      const sy = (Math.random() - 0.5) * state.screenShake * 1.4;
+      ctx.translate(sx, sy);
+    }
+
+    drawBackground();
+    drawChartBoard();
+
+    // Draw stationary half clocks first, moving flap clocks on top
+    const stationary = [];
+    const moving = [];
+    for (const c of state.clocks) {
+      const t = getClockTransform(c);
+      if (t.isMovingFlap) moving.push(c);
+      else stationary.push(c);
+    }
+    for (const c of stationary) drawClock(c);
+    for (const c of moving) drawClock(c);
+
+    drawFX();
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Boot live animated title screen
+  seedBubbles();
+  loadLevel(1);
+  requestAnimationFrame(loop);
+})();
