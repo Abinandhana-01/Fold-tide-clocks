@@ -318,6 +318,21 @@
       rotateArcs: true,
       axes: ["h"],
       timeLimit: 31,
+      gridCols: 7,
+      gridRows: 5,
+      routes: [
+        [
+          [0, 2],
+          [1, 2],
+          [2, 2],
+          [2, 1],
+          [3, 1],
+          [4, 1],
+          [4, 2],
+          [5, 2],
+          [6, 2],
+        ],
+      ],
       hint: "Enchanted Paper Forest · Watch the rotating golden arcs and fold (SPACE) to chime 3 deliveries.",
       clocks: [
         { nx: -0.48, ny: -0.48, filled: true, speed: 1.25, arcWidth: 0.92, targetAngle: 0, startAngle: 2.3 },
