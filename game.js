@@ -243,6 +243,18 @@
   // ---------------------------------------------------------
   // Handcrafted Chart Definitions (normalized board coords -1..1)
   // ---------------------------------------------------------
+  const DELIVERY_ROUTE = [
+    [0, 2],
+    [1, 2],
+    [2, 2],
+    [2, 1],
+    [3, 1],
+    [4, 1],
+    [4, 2],
+    [5, 2],
+    [6, 2],
+  ];
+
   const CHARTS = [
     {
       name: "The First Fold",
@@ -321,17 +333,9 @@
       gridCols: 7,
       gridRows: 5,
       routes: [
-        [
-          [0, 2],
-          [1, 2],
-          [2, 2],
-          [2, 1],
-          [3, 1],
-          [4, 1],
-          [4, 2],
-          [5, 2],
-          [6, 2],
-        ],
+        DELIVERY_ROUTE,
+        DELIVERY_ROUTE,
+        DELIVERY_ROUTE,
       ],
       hint: "Enchanted Paper Forest · Watch the rotating golden arcs and fold (SPACE) to chime 3 deliveries.",
       clocks: [
@@ -344,8 +348,12 @@
     {
       name: "Meridian Fold",
       subtitle: "Master vertical and horizontal folds to flood every quadrant.",
+      deliveries: 3,
       axes: ["v", "h"],
       timeLimit: 75,
+      gridCols: 7,
+      gridRows: 5,
+      routes: [DELIVERY_ROUTE, DELIVERY_ROUTE, DELIVERY_ROUTE],
       hint: "Switch between Vertical (V) and Horizontal (H) folds to flood every quadrant.",
       clocks: [
         { nx: -0.52, ny: -0.46, filled: true, speed: 1.3, arcWidth: 0.86, targetAngle: -Math.PI / 2, startAngle: 1.1 },
@@ -357,8 +365,12 @@
     {
       name: "Spring Tide",
       subtitle: "Overlap lit dials to strike a 2× resonance chime across six clocks.",
+      deliveries: 3,
       axes: ["v", "h"],
       timeLimit: 80,
+      gridCols: 7,
+      gridRows: 5,
+      routes: [DELIVERY_ROUTE, DELIVERY_ROUTE, DELIVERY_ROUTE],
       hint: "Overlapping two lit clocks lets you lock both with one 2× Resonance Chime.",
       clocks: [
         { nx: -0.68, ny: -0.46, filled: true, speed: 1.38, arcWidth: 0.82, targetAngle: -Math.PI / 2, startAngle: 0.1 },
