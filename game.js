@@ -6,6 +6,14 @@
 (() => {
   "use strict";
 
+  const CANVAS_WIDTH = 1000;
+  const CANVAS_HEIGHT = 620;
+  const GRID_COLUMNS = 7;
+  const GRID_ROWS = 5;
+  const TILE_SIZE = 112;
+  const GRID_X = 108;
+  const GRID_Y = 35;
+
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
 
@@ -632,35 +640,28 @@
 
   // Layout metrics calculated on resize
   const layout = {
-    w: 1280,
-    h: 720,
+    w: CANVAS_WIDTH,
+    h: CANVAS_HEIGHT,
     dpr: 1,
-    cx: 640,
-    cy: 360,
-    boardW: 760,
-    boardH: 420,
+    cx: CANVAS_WIDTH / 2,
+    cy: GRID_Y + (GRID_ROWS * TILE_SIZE) / 2,
+    boardW: (GRID_COLUMNS * TILE_SIZE) / 1.12,
+    boardH: (GRID_ROWS * TILE_SIZE) / 1.12,
     clockRadius: 68,
   };
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
+    const scale = Math.min(
+      window.innerWidth / CANVAS_WIDTH,
+      window.innerHeight / CANVAS_HEIGHT
+    );
+    canvas.width = Math.floor(CANVAS_WIDTH * dpr);
+    canvas.height = Math.floor(CANVAS_HEIGHT * dpr);
+    canvas.style.width = `${CANVAS_WIDTH * scale}px`;
+    canvas.style.height = `${CANVAS_HEIGHT * scale}px`;
 
-    layout.w = w;
-    layout.h = h;
     layout.dpr = dpr;
-    layout.cx = w * 0.5;
-    layout.cy = h * 0.49;
-
-    const availW = Math.min(w - 84, 920);
-    const availH = Math.min(h - 210, 500);
-    layout.boardW = Math.max(300, availW);
-    layout.boardH = Math.max(240, availH);
 
     // Compute clock radius cleanly based on current clock count
     const count = state.clocks.length || 2;
@@ -1160,14 +1161,22 @@
     }
   }
 
-  canvas.addEventListener("pointerdown", (e) => {
+  function getCanvasPoint(e) {
     const rect = canvas.getBoundingClientRect();
-    handleCanvasClick(e.clientX - rect.left, e.clientY - rect.top);
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * CANVAS_WIDTH,
+      y: ((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT,
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const point = getCanvasPoint(e);
+    handleCanvasClick(point.x, point.y);
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const hit = findClockAt(e.clientX - rect.left, e.clientY - rect.top);
+    const point = getCanvasPoint(e);
+    const hit = findClockAt(point.x, point.y);
     state.hoveredClockId = hit ? hit.id : -1;
     canvas.style.cursor = hit ? "pointer" : "default";
   });
@@ -1564,17 +1573,12 @@
   }
 
   function drawRoutePath() {
-    const { cx, cy, boardW, boardH } = layout;
-    const cols = state.gridCols || 7;
-    const rows = state.gridRows || 5;
-    const padX = boardW * 0.44;
-    const padY = boardH * 0.4;
-    const stepX = (padX * 2) / Math.max(1, cols - 1);
-    const stepY = (padY * 2) / Math.max(1, rows - 1);
+    const cols = state.gridCols || GRID_COLUMNS;
+    const rows = state.gridRows || GRID_ROWS;
 
     const toXY = (col, row) => [
-      cx - padX + col * stepX,
-      cy - padY + row * stepY,
+      GRID_X + (col + 0.5) * TILE_SIZE,
+      GRID_Y + (row + 0.5) * TILE_SIZE,
     ];
 
     const routeColors = [
@@ -1585,11 +1589,16 @@
 
     ctx.save();
 
-    // Subtle grid reference points
-    ctx.fillStyle = "rgba(245, 237, 217, 0.14)";
+    // Subtle 7×5 tile grid
+    ctx.strokeStyle = "rgba(245, 237, 217, 0.14)";
+    ctx.lineWidth = 1;
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
+        const x = GRID_X + c * TILE_SIZE;
+        const y = GRID_Y + r * TILE_SIZE;
         const [gx, gy] = toXY(c, r);
+        ctx.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = "rgba(245, 237, 217, 0.14)";
         ctx.beginPath();
         ctx.arc(gx, gy, 2.1, 0, TAU);
         ctx.fill();
