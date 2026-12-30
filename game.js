@@ -650,6 +650,7 @@
     deliveryGoalCount: 0,
     connectedDeliveryCount: 0,
     deliveryRouteComplete: false,
+    clockworkElapsed: 0,
   };
 
   // Layout metrics calculated on resize
@@ -692,119 +693,138 @@
     }
   }
 
-  function buildDeliveryBoard(route, deliveryCount) {
-      if (!Array.isArray(route) || route.length < 2) return [];
+  function buildDeliveryBoard(route, deliveryCount, levelNumber) {
+    if (!Array.isArray(route) || route.length < 2) return [];
 
-      const decorativeConnections = [
-        TILE_NORTH | TILE_SOUTH,
-        TILE_EAST | TILE_WEST,
-        TILE_NORTH | TILE_EAST,
-        TILE_EAST | TILE_SOUTH,
-        TILE_SOUTH | TILE_WEST,
-        TILE_WEST | TILE_NORTH,
-        TILE_NORTH | TILE_EAST | TILE_SOUTH,
-        TILE_EAST | TILE_SOUTH | TILE_WEST,
-        TILE_SOUTH | TILE_WEST | TILE_NORTH,
-        TILE_WEST | TILE_NORTH | TILE_EAST,
-        TILE_NORTH | TILE_EAST | TILE_SOUTH | TILE_WEST,
-      ];
-      const tiles = Array.from({ length: GRID_COLUMNS * GRID_ROWS }, (_, index) => {
-        const col = index % GRID_COLUMNS;
-        const row = Math.floor(index / GRID_COLUMNS);
-        return {
-          col,
-          row,
-          kind: "decorative",
-          connections: decorativeConnections[(col * 3 + row * 5) % decorativeConnections.length],
-          connected: false,
-          deliveryCount: 0,
-        };
-      });
-      const getTile = (col, row) => tiles[row * GRID_COLUMNS + col];
+    const decorativeConnections = [
+      TILE_NORTH | TILE_SOUTH,
+      TILE_EAST | TILE_WEST,
+      TILE_NORTH | TILE_EAST,
+      TILE_EAST | TILE_SOUTH,
+      TILE_SOUTH | TILE_WEST,
+      TILE_WEST | TILE_NORTH,
+      TILE_NORTH | TILE_EAST | TILE_SOUTH,
+      TILE_EAST | TILE_SOUTH | TILE_WEST,
+      TILE_SOUTH | TILE_WEST | TILE_NORTH,
+      TILE_WEST | TILE_NORTH | TILE_EAST,
+      TILE_NORTH | TILE_EAST | TILE_SOUTH | TILE_WEST,
+    ];
+    const feature =
+      levelNumber === 4 ? "fragile" : levelNumber === 5 ? "clockwork" : "rotating";
+    const tiles = Array.from({ length: GRID_COLUMNS * GRID_ROWS }, (_, index) => {
+      const col = index % GRID_COLUMNS;
+      const row = Math.floor(index / GRID_COLUMNS);
+      return {
+        col,
+        row,
+        kind: "decorative",
+        feature,
+        connections: decorativeConnections[(col * 3 + row * 5) % decorativeConnections.length],
+        connected: false,
+        deliveryCount: 0,
+        rotationCount: 0,
+        broken: false,
+      };
+    });
+    const getTile = (col, row) => tiles[row * GRID_COLUMNS + col];
 
-      route.forEach(([col, row], index) => {
-        const tile = getTile(col, row);
-        if (!tile) return;
-        tile.kind = index === 0 ? "start" : index === route.length - 1 ? "delivery" : "decorative";
-        tile.deliveryCount = tile.kind === "delivery" ? deliveryCount : 0;
-        tile.connections = 0;
+    route.forEach(([col, row], index) => {
+      const tile = getTile(col, row);
+      if (!tile) return;
+      tile.kind = index === 0 ? "start" : index === route.length - 1 ? "delivery" : "decorative";
+      tile.deliveryCount = tile.kind === "delivery" ? deliveryCount : 0;
+      if (tile.kind !== "decorative") tile.feature = "";
+      tile.connections = 0;
 
-        for (const neighborIndex of [index - 1, index + 1]) {
-          if (neighborIndex < 0 || neighborIndex >= route.length) continue;
-          const [neighborCol, neighborRow] = route[neighborIndex];
-          const dc = neighborCol - col;
-          const dr = neighborRow - row;
-          const direction = TILE_DIRECTIONS.find((candidate) => candidate.dc === dc && candidate.dr === dr);
-          if (direction) tile.connections |= direction.bit;
-        }
-      });
+      for (const neighborIndex of [index - 1, index + 1]) {
+        if (neighborIndex < 0 || neighborIndex >= route.length) continue;
+        const [neighborCol, neighborRow] = route[neighborIndex];
+        const dc = neighborCol - col;
+        const dr = neighborRow - row;
+        const direction = TILE_DIRECTIONS.find(
+          (candidate) => candidate.dc === dc && candidate.dr === dr
+        );
+        if (direction) tile.connections |= direction.bit;
+      }
+    });
 
-      return tiles;
+    return tiles;
   }
 
   function rotateTileConnections(connections, direction) {
-      return direction > 0
-        ? ((connections << 1) & 0b1111) | ((connections >> 3) & 1)
-        : (connections >> 1) | ((connections & 1) << 3);
+    return direction > 0
+      ? ((connections << 1) & 0b1111) | ((connections >> 3) & 1)
+      : (connections >> 1) | ((connections & 1) << 3);
   }
 
   function updateDeliveryConnections() {
-      state.connectedDeliveryCount = 0;
-      const start = state.deliveryTiles.find((tile) => tile.kind === "start");
-      if (!start) return false;
+    state.connectedDeliveryCount = 0;
+    state.deliveryTiles.forEach((tile) => {
+      tile.connected = false;
+    });
 
-      state.deliveryTiles.forEach((tile) => {
-        tile.connected = false;
-      });
+    const start = state.deliveryTiles.find((tile) => tile.kind === "start" && !tile.broken);
+    if (!start) return false;
 
-      const queue = [start];
-      start.connected = true;
-      for (let index = 0; index < queue.length; index++) {
-        const tile = queue[index];
-        for (const direction of TILE_DIRECTIONS) {
-          if (!(tile.connections & direction.bit)) continue;
-          const neighborCol = tile.col + direction.dc;
-          const neighborRow = tile.row + direction.dr;
-          if (
-            neighborCol < 0 ||
-            neighborCol >= GRID_COLUMNS ||
-            neighborRow < 0 ||
-            neighborRow >= GRID_ROWS
-          ) {
-            continue;
-          }
-          const neighbor = state.deliveryTiles[neighborRow * GRID_COLUMNS + neighborCol];
-          if (
-            neighbor.connected ||
-            (neighbor.connections & direction.opposite) === 0
-          ) {
-            continue;
-          }
-          neighbor.connected = true;
-          queue.push(neighbor);
+    const queue = [start];
+    start.connected = true;
+    for (let index = 0; index < queue.length; index++) {
+      const tile = queue[index];
+      for (const direction of TILE_DIRECTIONS) {
+        if (tile.broken || (tile.connections & direction.bit) === 0) continue;
+
+        const neighborCol = tile.col + direction.dc;
+        const neighborRow = tile.row + direction.dr;
+        if (
+          neighborCol < 0 ||
+          neighborCol >= GRID_COLUMNS ||
+          neighborRow < 0 ||
+          neighborRow >= GRID_ROWS
+        ) {
+          continue;
         }
-      }
 
-      state.connectedDeliveryCount = state.deliveryTiles.reduce(
-        (count, tile) =>
-          count + (tile.kind === "delivery" && tile.connected ? tile.deliveryCount : 0),
-        0
-      );
-      return state.connectedDeliveryCount >= state.deliveryGoalCount;
+        const neighbor = state.deliveryTiles[neighborRow * GRID_COLUMNS + neighborCol];
+        if (
+          neighbor.broken ||
+          neighbor.connected ||
+          (neighbor.connections & direction.opposite) === 0
+        ) {
+          continue;
+        }
+        neighbor.connected = true;
+        queue.push(neighbor);
+      }
+    }
+
+    state.connectedDeliveryCount = state.deliveryTiles.reduce(
+      (count, tile) =>
+        count + (tile.kind === "delivery" && tile.connected ? tile.deliveryCount : 0),
+      0
+    );
+    return state.deliveryGoalCount > 0 && state.connectedDeliveryCount >= state.deliveryGoalCount;
   }
 
   function rotateDeliveryTileAt(x, y, direction) {
-      if (state.deliveryTiles.length === 0) return false;
-      const col = Math.floor((x - GRID_X) / TILE_SIZE);
-      const row = Math.floor((y - GRID_Y) / TILE_SIZE);
-      if (col < 0 || col >= GRID_COLUMNS || row < 0 || row >= GRID_ROWS) return false;
+    if (state.mode !== "playing" || state.deliveryTiles.length === 0) return false;
+    const col = Math.floor((x - GRID_X) / TILE_SIZE);
+    const row = Math.floor((y - GRID_Y) / TILE_SIZE);
+    if (col < 0 || col >= GRID_COLUMNS || row < 0 || row >= GRID_ROWS) return false;
 
-      const tile = state.deliveryTiles[row * GRID_COLUMNS + col];
-      if (!tile) return false;
-      tile.connections = rotateTileConnections(tile.connections, direction);
+    const tile = state.deliveryTiles[row * GRID_COLUMNS + col];
+    if (!tile) return false;
+    if (!tile.broken) {
+      tile.rotationCount += 1;
+      if (tile.feature === "fragile" && tile.rotationCount >= 2) {
+        tile.broken = true;
+        tile.connections = 0;
+      } else {
+        tile.connections = rotateTileConnections(tile.connections, direction);
+      }
       state.deliveryRouteComplete = updateDeliveryConnections();
       audio.playFold();
-      return true;
+    }
+    return true;
   }
 
   // Seed subtle floating sea motes
@@ -839,10 +859,11 @@
         : [];
     state.deliveryTiles =
       levelNum >= 3 && levelNum <= 5
-        ? buildDeliveryBoard(state.routes[0], state.targetDeliveries)
+        ? buildDeliveryBoard(state.routes[0], state.targetDeliveries, levelNum)
         : [];
     state.deliveryGoalCount = state.deliveryTiles.length ? state.targetDeliveries : 0;
     state.deliveryRouteComplete = updateDeliveryConnections();
+    state.clockworkElapsed = 0;
     state.gridCols = def.gridCols || 7;
     state.gridRows = def.gridRows || 5;
     state.lives = state.maxLives;
@@ -884,9 +905,13 @@
 
     resize();
     updateHUD();
-    hintPill.textContent = state.deliveryTiles.length
-      ? `${def.hint} Tile: click to rotate clockwise · right-click to rotate counterclockwise.`
-      : def.hint;
+    const tileHint =
+      levelNum === 4
+        ? "Fragile tiles break after two turns; broken tiles no longer connect."
+        : levelNum === 5
+          ? "Clockwork tiles auto-rotate every 3 seconds."
+          : "Click to rotate clockwise · right-click to rotate counterclockwise.";
+    hintPill.textContent = state.deliveryTiles.length ? `${def.hint} ${tileHint}` : def.hint;
     syncAxisUI();
     syncFoldButtonUI();
   }
@@ -1463,6 +1488,19 @@
       state.routeCheckTimer = Math.max(0, state.routeCheckTimer - dt);
     }
 
+    if (state.mode === "playing" && state.level === 5) {
+      state.clockworkElapsed += dt;
+      while (state.clockworkElapsed >= 3) {
+        state.clockworkElapsed -= 3;
+        state.deliveryTiles.forEach((tile) => {
+          if (tile.feature === "clockwork" && !tile.broken) {
+            tile.connections = rotateTileConnections(tile.connections, 1);
+          }
+        });
+        state.deliveryRouteComplete = updateDeliveryConnections();
+      }
+    }
+
     // Smooth fold animation
     const prevFold = state.foldProgress;
     state.foldProgress = lerp(state.foldProgress, state.targetFoldProgress, Math.min(1, dt * 8.5));
@@ -1813,36 +1851,58 @@
       const centerX = x + TILE_SIZE / 2;
       const centerY = y + TILE_SIZE / 2;
 
-      ctx.fillStyle =
-        tile.kind === "start"
+      ctx.fillStyle = tile.broken
+        ? "rgba(104, 55, 45, 0.35)"
+        : tile.kind === "start"
           ? "rgba(77, 224, 216, 0.18)"
           : tile.kind === "delivery"
             ? "rgba(240, 215, 147, 0.22)"
-            : "rgba(245, 237, 217, 0.1)";
+            : tile.feature === "fragile"
+              ? "rgba(240, 130, 95, 0.12)"
+              : "rgba(245, 237, 217, 0.1)";
       ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
       ctx.strokeStyle = "rgba(245, 237, 217, 0.24)";
       ctx.strokeRect(x, y, TILE_SIZE, TILE_SIZE);
 
-      ctx.strokeStyle = tile.connected
-        ? "rgba(77, 224, 216, 0.92)"
-        : "rgba(210, 173, 90, 0.86)";
-      ctx.lineWidth = 7;
-      ctx.lineCap = "round";
-      for (const direction of TILE_DIRECTIONS) {
-        if (!(tile.connections & direction.bit)) continue;
+      if (tile.broken) {
+        ctx.strokeStyle = "rgba(240, 130, 95, 0.9)";
+        ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.moveTo(centerX, centerY);
-        ctx.lineTo(
-          centerX + direction.dc * (TILE_SIZE / 2),
-          centerY + direction.dr * (TILE_SIZE / 2)
-        );
+        ctx.moveTo(x + 24, y + 24);
+        ctx.lineTo(x + TILE_SIZE - 24, y + TILE_SIZE - 24);
+        ctx.moveTo(x + TILE_SIZE - 24, y + 24);
+        ctx.lineTo(x + 24, y + TILE_SIZE - 24);
         ctx.stroke();
-      }
+      } else {
+        ctx.strokeStyle = tile.connected
+          ? "rgba(77, 224, 216, 0.92)"
+          : "rgba(210, 173, 90, 0.86)";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        for (const direction of TILE_DIRECTIONS) {
+          if (!(tile.connections & direction.bit)) continue;
+          ctx.beginPath();
+          ctx.moveTo(centerX, centerY);
+          ctx.lineTo(
+            centerX + direction.dc * (TILE_SIZE / 2),
+            centerY + direction.dr * (TILE_SIZE / 2)
+          );
+          ctx.stroke();
+        }
 
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, 8, 0, TAU);
-      ctx.fillStyle = tile.connected ? "#4de0d8" : "#d2ad5a";
-      ctx.fill();
+        if (tile.feature === "clockwork") {
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, 13, 0, TAU);
+          ctx.strokeStyle = "rgba(240, 215, 147, 0.9)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 8, 0, TAU);
+        ctx.fillStyle = tile.connected ? "#4de0d8" : "#d2ad5a";
+        ctx.fill();
+      }
 
       if (tile.kind !== "decorative") {
         const label =
@@ -1857,6 +1917,28 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, centerX, y + 14);
+      }
+
+      const featureLabel = tile.broken
+        ? "BROKEN"
+        : tile.feature === "fragile"
+          ? "FRAGILE"
+          : tile.feature === "clockwork"
+            ? "CLOCK"
+            : tile.feature === "rotating"
+              ? "ROT"
+              : "";
+      if (featureLabel) {
+        ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+        const badgeWidth = ctx.measureText(featureLabel).width + 8;
+        const badgeX = x + TILE_SIZE - badgeWidth - 5;
+        const badgeY = y + TILE_SIZE - 20;
+        ctx.fillStyle = "rgba(12, 29, 22, 0.9)";
+        ctx.fillRect(badgeX, badgeY, badgeWidth, 14);
+        ctx.fillStyle = tile.broken ? "#f09f6d" : "#f0d793";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(featureLabel, badgeX + badgeWidth / 2, badgeY + 7);
       }
     }
 
