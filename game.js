@@ -12,10 +12,14 @@
   // UI Elements
   const hudTop = document.getElementById("hud-top");
   const hudBottom = document.getElementById("hud-bottom");
-  const hudLevel = document.getElementById("hud-level");
-  const hudLocked = document.getElementById("hud-locked");
-  const hudScore = document.getElementById("hud-score");
+  const hudChapterTag = document.getElementById("hud-chapter-tag");
+  const hudLevelName = document.getElementById("hud-level-name");
+  const hudLives = document.getElementById("hud-lives");
+  const hudDeliveries = document.getElementById("hud-deliveries");
+  const hudTideClock = document.getElementById("hud-tide-clock");
   const hudTideFill = document.getElementById("hud-tide-fill");
+  const hudRoutePill = document.getElementById("hud-route-pill");
+  const hudRouteStatus = document.getElementById("hud-route-status");
   const hintPill = document.getElementById("hint-pill");
 
   const axisToggle = document.getElementById("axis-toggle");
@@ -23,6 +27,8 @@
   const btnAxisH = document.getElementById("btn-axis-h");
   const btnFold = document.getElementById("btn-fold");
   const foldLabel = document.getElementById("fold-label");
+  const btnCheckRoute = document.getElementById("btn-check-route");
+  const btnPause = document.getElementById("btn-pause");
   const btnMute = document.getElementById("btn-mute");
   const muteIcon = document.getElementById("mute-icon");
   const btnRestart = document.getElementById("btn-restart");
@@ -30,8 +36,13 @@
 
   const overlayTitle = document.getElementById("overlay-title");
   const overlayAtlas = document.getElementById("overlay-atlas");
+  const overlayPause = document.getElementById("overlay-pause");
   const overlayClear = document.getElementById("overlay-clear");
   const overlayOver = document.getElementById("overlay-over");
+  const pauseSubtitle = document.getElementById("pause-subtitle");
+  const btnResume = document.getElementById("btn-resume");
+  const btnOpenAtlasPause = document.getElementById("btn-open-atlas-pause");
+  const btnRestartPause = document.getElementById("btn-restart-pause");
   const atlasGrid = document.getElementById("atlas-grid");
   const atlasProgressText = document.getElementById("atlas-progress-text");
   const btnCloseAtlas = document.getElementById("btn-close-atlas");
@@ -518,8 +529,13 @@
   // Game State
   // ---------------------------------------------------------
   const state = {
-    mode: "title", // 'title' | 'atlas' | 'playing' | 'clear' | 'over'
+    mode: "title", // 'title' | 'atlas' | 'paused' | 'playing' | 'clear' | 'over'
     level: 1,
+    lives: 3,
+    maxLives: 3,
+    routeCheckNote: "",
+    routeCheckTone: "", // '' | 'ready' | 'verified' | 'warn'
+    routeCheckTimer: 0,
     score: 0,
     foldsThisLevel: 0,
     timeLeft: 60,
@@ -611,6 +627,10 @@
     const def = buildChart(levelNum);
     state.level = levelNum;
     state.chartName = def.name;
+    state.lives = state.maxLives;
+    state.routeCheckNote = "";
+    state.routeCheckTone = "";
+    state.routeCheckTimer = 0;
     state.allowedAxes = [...def.axes];
     state.axis = def.axes[0];
     state.folded = false;
@@ -657,6 +677,7 @@
     state.mode = "playing";
     loadLevel(1);
     overlayTitle.classList.add("hidden");
+    overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
@@ -667,10 +688,67 @@
     audio.ensure();
     state.mode = "playing";
     loadLevel(state.level);
+    overlayPause.classList.add("hidden");
     overlayClear.classList.add("hidden");
     overlayOver.classList.add("hidden");
     hudTop.classList.remove("hidden");
     hudBottom.classList.remove("hidden");
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      pauseSubtitle.textContent = `Chapter ${toRoman(state.level)} · ${state.chartName}`;
+      overlayPause.classList.remove("hidden");
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      overlayPause.classList.add("hidden");
+    }
+  }
+
+  function formatClock(sec) {
+    const total = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function checkRoute() {
+    if (state.mode !== "playing") return;
+    audio.ensure();
+    const dryClocks = state.clocks.filter((c) => !c.filled);
+    const unlockedClocks = state.clocks.filter((c) => c.filled && !c.locked);
+
+    if (dryClocks.length === 0 && unlockedClocks.length === 0) {
+      state.routeCheckNote = "Verified!";
+      state.routeCheckTone = "verified";
+      state.routeCheckTimer = 3.2;
+      updateHUD();
+      triggerLevelClear();
+      return;
+    }
+
+    if (dryClocks.length > 0) {
+      state.routeCheckNote = `${dryClocks.length} Dry · Fold`;
+      state.routeCheckTone = "warn";
+      state.routeCheckTimer = 2.8;
+      audio.playMiss();
+      for (const c of dryClocks) {
+        const tc = getClockTransform(c);
+        addRipple(tc.x, tc.y, "rgba(240, 159, 109, 0.85)");
+        addFloat(tc.x, tc.y - layout.clockRadius * 0.72, "DRY", "#f4a472");
+      }
+    } else {
+      state.routeCheckNote = `${unlockedClocks.length} Ready to Chime`;
+      state.routeCheckTone = "ready";
+      state.routeCheckTimer = 2.8;
+      audio.playTransfer();
+      for (const c of unlockedClocks) {
+        const tc = getClockTransform(c);
+        addRipple(tc.x, tc.y, "rgba(77, 224, 216, 0.85)");
+      }
+    }
+    updateHUD();
   }
 
   function nextLevel() {
@@ -976,15 +1054,26 @@
         triggerLevelClear();
       }
     } else {
-      // Missed the golden window
+      // Missed the golden window — costs 1 life
       for (const c of candidates) {
         c.missFlash = 0.85;
       }
       state.combo = 0;
+      state.lives = Math.max(0, state.lives - 1);
       state.timeLeft = Math.max(0, state.timeLeft - 1.5);
+      state.screenShake = 5;
       audio.playMiss();
-      addRipple(tc.x, tc.y, "rgba(240, 130, 95, 0.7)");
-      addFloat(tc.x, tc.y - layout.clockRadius * 0.75, "WAIT FOR ARC", "#f09f6d");
+      addRipple(tc.x, tc.y, "rgba(240, 130, 95, 0.78)");
+      addFloat(
+        tc.x,
+        tc.y - layout.clockRadius * 0.75,
+        state.lives > 0 ? "-1 LIFE · WAIT" : "OUT OF LIVES",
+        "#f09f6d"
+      );
+      updateHUD();
+      if (state.lives <= 0) {
+        triggerGameOver();
+      }
     }
   }
 
@@ -1025,8 +1114,13 @@
     } else if (e.key === "a" || e.key === "A") {
       if (state.mode === "atlas") closeAtlas();
       else openAtlas(state.mode);
-    } else if (e.key === "Escape" && state.mode === "atlas") {
-      closeAtlas();
+    } else if (e.key === "p" || e.key === "P") {
+      togglePause();
+    } else if (e.key === "c" || e.key === "C") {
+      checkRoute();
+    } else if (e.key === "Escape") {
+      if (state.mode === "atlas") closeAtlas();
+      else if (state.mode === "playing" || state.mode === "paused") togglePause();
     }
   });
 
@@ -1039,7 +1133,15 @@
   btnNext.addEventListener("click", nextLevel);
   btnRetryLevel.addEventListener("click", retryCurrentLevel);
   btnRestartGame.addEventListener("click", startNewGame);
-  btnAtlas.addEventListener("click", () => openAtlas("playing"));
+  btnPause.addEventListener("click", togglePause);
+  btnResume.addEventListener("click", togglePause);
+  btnOpenAtlasPause.addEventListener("click", () => {
+    overlayPause.classList.add("hidden");
+    openAtlas("paused");
+  });
+  btnRestartPause.addEventListener("click", retryCurrentLevel);
+  btnCheckRoute.addEventListener("click", checkRoute);
+  btnAtlas.addEventListener("click", () => openAtlas(state.mode === "paused" ? "paused" : "playing"));
   btnOpenAtlasTitle.addEventListener("click", () => openAtlas("title"));
   btnOpenAtlasClear.addEventListener("click", () => openAtlas("clear"));
   btnOpenAtlasOver.addEventListener("click", () => openAtlas("over"));
@@ -1057,13 +1159,44 @@
   // ---------------------------------------------------------
   function updateHUD() {
     const lockedCount = state.clocks.filter((c) => c.locked).length;
-    hudLevel.textContent = `${state.level}`;
-    hudLocked.textContent = `${lockedCount} / ${state.clocks.length}`;
-    hudScore.textContent = String(state.score);
+    const dryCount = state.clocks.filter((c) => !c.filled).length;
+
+    hudChapterTag.textContent = `CHAPTER ${toRoman(state.level)}`;
+    hudLevelName.textContent = state.chartName || `Chart ${state.level}`;
+    hudDeliveries.textContent = `${lockedCount} / ${state.clocks.length}`;
+    hudTideClock.textContent = formatClock(state.timeLeft);
+
+    const pips = hudLives.querySelectorAll(".life-pip");
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle("active", idx < state.lives);
+    });
+    hudLives.setAttribute("aria-label", `${state.lives} lives remaining`);
 
     const pct = clamp((state.timeLeft / Math.max(1, state.timeLimit)) * 100, 0, 100);
     hudTideFill.style.width = `${pct}%`;
     hudTideFill.classList.toggle("low", pct < 25);
+
+    // Route status indicator
+    let routeText = "Needs Fold";
+    let routeTone = "warn";
+    if (state.routeCheckTimer > 0 && state.routeCheckNote) {
+      routeText = state.routeCheckNote;
+      routeTone = state.routeCheckTone;
+    } else if (lockedCount === state.clocks.length && state.clocks.length > 0) {
+      routeText = "Verified!";
+      routeTone = "verified";
+    } else if (dryCount === 0) {
+      routeText = "Route Flooded";
+      routeTone = "ready";
+    } else {
+      routeText = `${dryCount} Dry · Fold`;
+      routeTone = "warn";
+    }
+
+    hudRouteStatus.textContent = routeText;
+    hudRoutePill.classList.toggle("status-ready", routeTone === "ready");
+    hudRoutePill.classList.toggle("status-verified", routeTone === "verified");
+    hudRoutePill.classList.toggle("status-warn", routeTone === "warn");
   }
 
   // ---------------------------------------------------------
@@ -1072,7 +1205,14 @@
   let lastTime = performance.now();
 
   function update(dt) {
+    if (state.mode === "paused") {
+      return;
+    }
+
     state.elapsed += dt;
+    if (state.routeCheckTimer > 0) {
+      state.routeCheckTimer = Math.max(0, state.routeCheckTimer - dt);
+    }
 
     // Smooth fold animation
     const prevFold = state.foldProgress;

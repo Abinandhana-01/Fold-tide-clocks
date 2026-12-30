@@ -10,27 +10,41 @@
   <div id="game-shell">
     <canvas id="game-canvas" aria-label="Fold Tide Clocks Game Canvas"></canvas>
 
-    <!-- Minimal Top HUD -->
+    <!-- Game Screen Top HUD -->
     <header id="hud-top" class="hud hidden" aria-live="polite">
-      <div class="hud-group">
-        <div class="hud-pill">
-          <span class="hud-label">CHART</span>
-          <span id="hud-level" class="hud-value">1</span>
-        </div>
-        <div class="hud-pill">
-          <span class="hud-label">CHIMED</span>
-          <span id="hud-locked" class="hud-value">0 / 2</span>
-        </div>
-        <div class="hud-pill">
-          <span class="hud-label">SCORE</span>
-          <span id="hud-score" class="hud-value">0</span>
+      <div class="hud-group hud-left">
+        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P)" aria-label="Pause Game">
+          &#10074;&#10074;
+        </button>
+        <div class="hud-pill hud-level-pill">
+          <span id="hud-chapter-tag" class="hud-label">CHAPTER I</span>
+          <span id="hud-level-name" class="hud-value hud-level-name">Dawn Break</span>
         </div>
       </div>
 
-      <div class="hud-tide-wrap" title="Tide Cycle Remaining">
-        <span class="hud-label">TIDE</span>
-        <div class="tide-bar-track">
-          <div id="hud-tide-fill" class="tide-bar-fill"></div>
+      <div class="hud-group hud-center">
+        <div class="hud-pill" title="Lives Remaining">
+          <span class="hud-label">LIVES</span>
+          <span id="hud-lives" class="hud-lives" aria-label="3 lives remaining">
+            <span class="life-pip active" aria-hidden="true">&#9829;</span>
+            <span class="life-pip active" aria-hidden="true">&#9829;</span>
+            <span class="life-pip active" aria-hidden="true">&#9829;</span>
+          </span>
+        </div>
+        <div class="hud-pill" title="Deliveries Completed">
+          <span class="hud-label">DELIVERIES</span>
+          <span id="hud-deliveries" class="hud-value">0 / 2</span>
+        </div>
+        <div class="hud-tide-wrap" title="Tide Clock Remaining">
+          <span class="hud-label">TIDE</span>
+          <span id="hud-tide-clock" class="hud-clock-readout">00:55</span>
+          <div class="tide-bar-track">
+            <div id="hud-tide-fill" class="tide-bar-fill"></div>
+          </div>
+        </div>
+        <div id="hud-route-pill" class="hud-pill route-pill" title="Current Route Status">
+          <span class="hud-label">ROUTE</span>
+          <span id="hud-route-status" class="route-status-text">Needs Fold</span>
         </div>
       </div>
 
@@ -41,13 +55,10 @@
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
           <span id="mute-icon">&#128266;</span>
         </button>
-        <button id="btn-restart" class="icon-btn" type="button" title="Reset Chart (R)" aria-label="Reset Chart">
-          &#8635;
-        </button>
       </div>
     </header>
 
-    <!-- Bottom Fold Controls -->
+    <!-- Bottom Game Controls -->
     <footer id="hud-bottom" class="hud-bottom hidden">
       <div id="axis-toggle" class="axis-toggle hidden" role="group" aria-label="Fold Axis">
         <button id="btn-axis-v" class="axis-btn active" type="button" title="Vertical Fold (V)">
@@ -58,11 +69,21 @@
         </button>
       </div>
 
-      <button id="btn-fold" class="fold-btn" type="button" title="Fold or Unfold Chart (Space)">
-        <span class="fold-icon" aria-hidden="true">&#10697;</span>
-        <span id="fold-label">FOLD CHART</span>
-        <kbd>SPACE</kbd>
-      </button>
+      <div class="bottom-action-row">
+        <button id="btn-fold" class="fold-btn" type="button" title="Fold or Unfold Chart (Space)">
+          <span class="fold-icon" aria-hidden="true">&#10697;</span>
+          <span id="fold-label">FOLD CHART</span>
+          <kbd>SPACE</kbd>
+        </button>
+        <button id="btn-check-route" class="check-btn" type="button" title="Check Route (C)">
+          <span aria-hidden="true">&#10003;</span>
+          <span>CHECK ROUTE</span>
+        </button>
+        <button id="btn-restart" class="restart-btn" type="button" title="Restart Chart (R)">
+          <span aria-hidden="true">&#8635;</span>
+          <span>RESTART</span>
+        </button>
+      </div>
 
       <div id="hint-pill" class="hint-pill">
         Fold to flood dry clocks &middot; Click lit clocks inside the golden arc
@@ -122,6 +143,22 @@
           <span class="atlas-note">Complete each chapter to break the wax seal on the next folio.</span>
           <button id="btn-atlas-reset" class="atlas-reset-btn" type="button" title="Reset Atlas Progress">Reset Progress</button>
         </footer>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="overlay-pause" class="overlay hidden" aria-label="Game Paused">
+      <div class="overlay-card">
+        <div class="crest-line">TIDE SUSPENDED</div>
+        <h2 class="overlay-title">Paused</h2>
+        <p id="pause-subtitle" class="game-subtitle">
+          Chapter I &middot; Dawn Break
+        </p>
+        <div class="btn-row">
+          <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+          <button id="btn-open-atlas-pause" class="secondary-btn" type="button">PAPER ATLAS</button>
+          <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+        </div>
       </div>
     </section>
 
