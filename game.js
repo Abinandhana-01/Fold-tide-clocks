@@ -23,6 +23,48 @@
     { dc: 0, dr: 1, bit: TILE_SOUTH, opposite: TILE_NORTH },
     { dc: -1, dr: 0, bit: TILE_WEST, opposite: TILE_EAST },
   ];
+  const CANVAS_THEMES = {
+    village: {
+      inner: "#35513b",
+      middle: "#183326",
+      outer: "#0a1710",
+      wave: "#b77953",
+      accent: "#f0d793",
+      detail: "#8ec6a0",
+    },
+    lighthouse: {
+      inner: "#1d4655",
+      middle: "#102c3b",
+      outer: "#071522",
+      wave: "#3d9b9e",
+      accent: "#f2c56f",
+      detail: "#83d9d3",
+    },
+    forest: {
+      inner: "#24513b",
+      middle: "#123326",
+      outer: "#07150f",
+      wave: "#4b8a60",
+      accent: "#b6dc88",
+      detail: "#e6c579",
+    },
+    meridian: {
+      inner: "#303e70",
+      middle: "#19284c",
+      outer: "#0a1128",
+      wave: "#6485bd",
+      accent: "#f0cd7a",
+      detail: "#91c7e6",
+    },
+    springTide: {
+      inner: "#24616a",
+      middle: "#123c47",
+      outer: "#081b29",
+      wave: "#4cabb0",
+      accent: "#f2ae83",
+      detail: "#9ce5d2",
+    },
+  };
 
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
@@ -366,6 +408,7 @@
     {
       name: "Meridian Fold",
       subtitle: "Master vertical and horizontal folds to flood every quadrant.",
+      theme: "meridian",
       deliveries: 3,
       axes: ["v", "h"],
       timeLimit: 75,
@@ -383,6 +426,7 @@
     {
       name: "Spring Tide",
       subtitle: "Overlap lit dials to strike a 2× resonance chime across six clocks.",
+      theme: "springTide",
       deliveries: 3,
       axes: ["v", "h"],
       timeLimit: 80,
@@ -1724,16 +1768,15 @@
   // ---------------------------------------------------------
   function drawBackground() {
     const { w, h, cx, cy } = layout;
+    const theme = CANVAS_THEMES[state.theme] || CANVAS_THEMES.forest;
 
-    // Deep forest-green archival desk gradient
     const bg = ctx.createRadialGradient(cx, cy * 0.9, 40, cx, cy, Math.max(w, h) * 0.78);
-    bg.addColorStop(0, "#1d3f31");
-    bg.addColorStop(0.5, "#132a20");
-    bg.addColorStop(1, "#091510");
+    bg.addColorStop(0, theme.inner);
+    bg.addColorStop(0.5, theme.middle);
+    bg.addColorStop(1, theme.outer);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle gilt contour waves along bottom horizon
     ctx.save();
     ctx.globalAlpha = 0.085;
     for (let band = 0; band < 3; band++) {
@@ -1748,16 +1791,18 @@
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      ctx.fillStyle = band === 0 ? "#d2ad5a" : "#408069";
+      ctx.fillStyle = band === 0 ? theme.accent : theme.wave;
       ctx.fill();
     }
     ctx.restore();
 
-    // Subtle gold compass rose rings behind the chart
+    drawThemeDecorations(theme);
+
     ctx.save();
     ctx.translate(cx, cy);
     const roseR = Math.min(layout.boardW, layout.boardH) * 0.62;
-    ctx.strokeStyle = "rgba(210, 173, 90, 0.16)";
+    ctx.strokeStyle = theme.accent;
+    ctx.globalAlpha = 0.16;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(0, 0, roseR, 0, TAU);
@@ -1779,15 +1824,115 @@
     }
     ctx.restore();
 
-    // Ambient warm gold dust motes
     for (const b of state.ambientBubbles) {
       const bx = b.x * w + Math.sin(b.drift) * 14;
       const by = b.y * h;
-      ctx.fillStyle = `rgba(240, 215, 147, ${b.alpha * 0.8})`;
+      ctx.globalAlpha = b.alpha * 0.8;
+      ctx.fillStyle = theme.detail;
       ctx.beginPath();
       ctx.arc(bx, by, b.r, 0, TAU);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawThemeDecorations(theme) {
+    ctx.save();
+    ctx.globalAlpha = 0.56;
+
+    if (state.theme === "village") {
+      for (const x of [18, 916]) {
+        const y = x < 100 ? 475 : 430;
+        ctx.fillStyle = theme.detail;
+        ctx.fillRect(x + 10, y + 20, 54, 34);
+        ctx.beginPath();
+        ctx.moveTo(x, y + 21);
+        ctx.lineTo(x + 37, y - 5);
+        ctx.lineTo(x + 74, y + 21);
+        ctx.closePath();
+        ctx.fillStyle = theme.accent;
+        ctx.fill();
+        ctx.fillStyle = theme.outer;
+        ctx.fillRect(x + 33, y + 35, 10, 19);
+        ctx.fillRect(x + 18, y + 28, 8, 8);
+        ctx.fillRect(x + 49, y + 28, 8, 8);
+      }
+    } else if (state.theme === "lighthouse") {
+      ctx.fillStyle = theme.accent;
+      ctx.beginPath();
+      ctx.moveTo(942, 304);
+      ctx.lineTo(585, 178);
+      ctx.lineTo(885, 366);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = theme.detail;
+      ctx.fillRect(929, 318, 38, 132);
+      ctx.beginPath();
+      ctx.moveTo(924, 320);
+      ctx.lineTo(948, 283);
+      ctx.lineTo(972, 320);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(937, 294, 22, 18);
+      ctx.fillStyle = theme.outer;
+      ctx.fillRect(936, 350, 8, 16);
+      ctx.fillRect(952, 350, 8, 16);
+    } else if (state.theme === "forest") {
+      for (const [x, y, height] of [[48, 480, 100], [950, 510, 120]]) {
+        ctx.fillStyle = theme.detail;
+        ctx.fillRect(x - 5, y + height * 0.45, 10, height * 0.55);
+        ctx.fillStyle = theme.wave;
+        for (let layer = 0; layer < 3; layer++) {
+          const top = y + layer * height * 0.25;
+          ctx.beginPath();
+          ctx.moveTo(x, top);
+          ctx.lineTo(x - height * (0.32 - layer * 0.06), top + height * 0.42);
+          ctx.lineTo(x + height * (0.32 - layer * 0.06), top + height * 0.42);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (state.theme === "meridian") {
+      for (const x of [52, 948]) {
+        ctx.strokeStyle = theme.detail;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, 310, 29, 0, TAU);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, 270);
+        ctx.lineTo(x, 350);
+        ctx.moveTo(x - 40, 310);
+        ctx.lineTo(x + 40, 310);
+        ctx.moveTo(x - 24, 282);
+        ctx.lineTo(x + 24, 338);
+        ctx.moveTo(x + 24, 282);
+        ctx.lineTo(x - 24, 338);
+        ctx.stroke();
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.arc(x, 310, 4, 0, TAU);
+        ctx.fill();
+      }
+    } else if (state.theme === "springTide") {
+      for (const x of [48, 952]) {
+        ctx.strokeStyle = theme.detail;
+        ctx.lineWidth = 2;
+        for (let ring = 0; ring < 4; ring++) {
+          ctx.beginPath();
+          ctx.arc(x, 310, 16 + ring * 10, -1.15, 1.15);
+          ctx.stroke();
+        }
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.arc(x, 310, 7, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
   }
 
   function drawChartBoard() {
