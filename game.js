@@ -650,6 +650,9 @@
     deliveryGoalCount: 0,
     connectedDeliveryCount: 0,
     deliveryRouteComplete: false,
+    validDeliveryPath: [],
+    routeDeliveriesCompleted: 0,
+    courier: { active: false, path: [], distance: 0 },
     clockworkElapsed: 0,
   };
 
@@ -759,6 +762,7 @@
 
   function updateDeliveryConnections() {
     state.connectedDeliveryCount = 0;
+    state.validDeliveryPath = [];
     state.deliveryTiles.forEach((tile) => {
       tile.connected = false;
     });
@@ -766,10 +770,13 @@
     const start = state.deliveryTiles.find((tile) => tile.kind === "start" && !tile.broken);
     if (!start) return false;
 
-    const queue = [start];
+    const startIndex = state.deliveryTiles.indexOf(start);
+    const previous = new Array(state.deliveryTiles.length).fill(-1);
+    const queue = [startIndex];
     start.connected = true;
     for (let index = 0; index < queue.length; index++) {
-      const tile = queue[index];
+      const tileIndex = queue[index];
+      const tile = state.deliveryTiles[tileIndex];
       for (const direction of TILE_DIRECTIONS) {
         if (tile.broken || (tile.connections & direction.bit) === 0) continue;
 
@@ -784,7 +791,8 @@
           continue;
         }
 
-        const neighbor = state.deliveryTiles[neighborRow * GRID_COLUMNS + neighborCol];
+        const neighborIndex = neighborRow * GRID_COLUMNS + neighborCol;
+        const neighbor = state.deliveryTiles[neighborIndex];
         if (
           neighbor.broken ||
           neighbor.connected ||
@@ -793,7 +801,18 @@
           continue;
         }
         neighbor.connected = true;
-        queue.push(neighbor);
+        previous[neighborIndex] = tileIndex;
+        queue.push(neighborIndex);
+      }
+    }
+
+    const deliveryIndex = state.deliveryTiles.findIndex(
+      (tile) => tile.kind === "delivery" && tile.connected
+    );
+    if (deliveryIndex >= 0) {
+      for (let tileIndex = deliveryIndex; tileIndex >= 0; tileIndex = previous[tileIndex]) {
+        state.validDeliveryPath.unshift(state.deliveryTiles[tileIndex]);
+        if (tileIndex === startIndex) break;
       }
     }
 
@@ -805,14 +824,76 @@
     return state.deliveryGoalCount > 0 && state.connectedDeliveryCount >= state.deliveryGoalCount;
   }
 
-  function rotateDeliveryTileAt(x, y, direction) {
-    if (state.mode !== "playing" || state.deliveryTiles.length === 0) return false;
+  function getDeliveryTileAt(x, y) {
+    if (
+      x < GRID_X ||
+      x >= GRID_X + GRID_COLUMNS * TILE_SIZE ||
+      y < GRID_Y ||
+      y >= GRID_Y + GRID_ROWS * TILE_SIZE
+    ) {
+      return null;
+    }
     const col = Math.floor((x - GRID_X) / TILE_SIZE);
     const row = Math.floor((y - GRID_Y) / TILE_SIZE);
-    if (col < 0 || col >= GRID_COLUMNS || row < 0 || row >= GRID_ROWS) return false;
+    return state.deliveryTiles[row * GRID_COLUMNS + col] || null;
+  }
 
-    const tile = state.deliveryTiles[row * GRID_COLUMNS + col];
+  function getDeliveryTileCenter(tile) {
+    return {
+      x: GRID_X + (tile.col + 0.5) * TILE_SIZE,
+      y: GRID_Y + (tile.row + 0.5) * TILE_SIZE,
+    };
+  }
+
+  function dispatchCourier() {
+    if (
+      state.mode !== "playing" ||
+      state.courier.active ||
+      state.routeDeliveriesCompleted >= state.deliveryGoalCount
+    ) {
+      return;
+    }
+
+    state.deliveryRouteComplete = updateDeliveryConnections();
+    if (!state.deliveryRouteComplete || state.validDeliveryPath.length < 2) {
+      const delivery = state.deliveryTiles.find((tile) => tile.kind === "delivery");
+      if (delivery) {
+        const point = getDeliveryTileCenter(delivery);
+        addFloat(point.x, point.y - 20, "ROUTE BROKEN", "#f09f6d");
+      }
+      audio.playMiss();
+      return;
+    }
+
+    audio.ensure();
+    state.courier = {
+      active: true,
+      path: state.validDeliveryPath.map(({ col, row }) => ({ col, row })),
+      distance: 0,
+    };
+    audio.playTransfer();
+  }
+
+  function completeCourierDelivery() {
+    state.courier.active = false;
+    state.routeDeliveriesCompleted += 1;
+    state.score += 250;
+    updateHUD();
+
+    const delivery = state.deliveryTiles.find((tile) => tile.kind === "delivery");
+    if (!delivery) return;
+    const point = getDeliveryTileCenter(delivery);
+    addRipple(point.x, point.y, "rgba(111, 211, 189, 0.9)");
+    addFloat(point.x, point.y - 22, "+250 DELIVERY", "#f0d793");
+    spawnConfetti(point.x, point.y);
+    audio.playChime(state.routeDeliveriesCompleted - 1, state.routeDeliveriesCompleted === state.deliveryGoalCount);
+  }
+
+  function rotateDeliveryTileAt(x, y, direction) {
+    if (state.mode !== "playing" || state.deliveryTiles.length === 0) return false;
+    const tile = getDeliveryTileAt(x, y);
     if (!tile) return false;
+    if (state.courier.active) return true;
     if (!tile.broken) {
       tile.rotationCount += 1;
       if (tile.feature === "fragile" && tile.rotationCount >= 2) {
@@ -862,6 +943,8 @@
         ? buildDeliveryBoard(state.routes[0], state.targetDeliveries, levelNum)
         : [];
     state.deliveryGoalCount = state.deliveryTiles.length ? state.targetDeliveries : 0;
+    state.routeDeliveriesCompleted = 0;
+    state.courier = { active: false, path: [], distance: 0 };
     state.deliveryRouteComplete = updateDeliveryConnections();
     state.clockworkElapsed = 0;
     state.gridCols = def.gridCols || 7;
@@ -906,11 +989,11 @@
     resize();
     updateHUD();
     const tileHint =
-      levelNum === 4
-        ? "Fragile tiles break after two turns; broken tiles no longer connect."
-        : levelNum === 5
-          ? "Clockwork tiles auto-rotate every 3 seconds."
-          : "Click to rotate clockwise · right-click to rotate counterclockwise.";
+      levelNum === 3
+        ? "Rotate tiles clockwise or counterclockwise. Click DELIVERY to dispatch the courier."
+        : levelNum === 4
+          ? "Fragile tiles break after two turns. Click DELIVERY to dispatch the courier."
+          : "Clockwork tiles auto-rotate every 3 seconds. Click DELIVERY to dispatch the courier.";
     hintPill.textContent = state.deliveryTiles.length ? `${def.hint} ${tileHint}` : def.hint;
     syncAxisUI();
     syncFoldButtonUI();
@@ -1189,6 +1272,29 @@
     }
   }
 
+  function spawnConfetti(x, y, count = 32) {
+    const colors = ["#f0d793", "#6fd3bd", "#f6efe0", "#e5a976"];
+    for (let i = 0; i < count; i++) {
+      const angle = (TAU * i) / count + (Math.random() - 0.5) * 0.3;
+      const speed = 80 + Math.random() * 150;
+      const life = 1.1 + Math.random() * 0.55;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 65,
+        w: 4 + Math.random() * 5,
+        h: 6 + Math.random() * 7,
+        rotation: Math.random() * TAU,
+        spin: (Math.random() - 0.5) * 12,
+        life,
+        maxLife: life,
+        color: colors[i % colors.length],
+        confetti: true,
+      });
+    }
+  }
+
   function addRipple(x, y, color) {
     state.ripples.push({
       x,
@@ -1339,6 +1445,11 @@
     }
 
     if (state.deliveryTiles.length > 0) {
+      const tile = getDeliveryTileAt(point.x, point.y);
+      if (e.button === 0 && !e.shiftKey && tile && tile.kind === "delivery") {
+        dispatchCourier();
+        return;
+      }
       if (e.shiftKey && rotateDeliveryTileAt(point.x, point.y, 1)) return;
       if (!findClockAt(point.x, point.y) && rotateDeliveryTileAt(point.x, point.y, 1)) return;
     }
@@ -1488,7 +1599,7 @@
       state.routeCheckTimer = Math.max(0, state.routeCheckTimer - dt);
     }
 
-    if (state.mode === "playing" && state.level === 5) {
+    if (state.mode === "playing" && state.level === 5 && !state.courier.active) {
       state.clockworkElapsed += dt;
       while (state.clockworkElapsed >= 3) {
         state.clockworkElapsed -= 3;
@@ -1498,6 +1609,13 @@
           }
         });
         state.deliveryRouteComplete = updateDeliveryConnections();
+      }
+    }
+
+    if (state.courier.active) {
+      state.courier.distance += dt * 4;
+      if (state.courier.distance >= state.courier.path.length - 1) {
+        completeCourierDelivery();
       }
     }
 
@@ -1548,8 +1666,14 @@
       const p = state.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      if (p.confetti) {
+        p.vy += 220 * dt;
+        p.vx *= 0.99;
+        p.rotation += p.spin * dt;
+      } else {
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+      }
       p.life -= dt;
       if (p.life <= 0) state.particles.splice(i, 1);
     }
@@ -1908,7 +2032,7 @@
         const label =
           tile.kind === "start"
             ? "START"
-            : `DELIVERY ${state.connectedDeliveryCount}/${state.deliveryGoalCount}`;
+            : `DELIVERY ${state.routeDeliveriesCompleted}/${state.deliveryGoalCount}`;
         ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
         const labelWidth = ctx.measureText(label).width + 12;
         ctx.fillStyle = "rgba(12, 29, 22, 0.94)";
@@ -1942,6 +2066,36 @@
       }
     }
 
+    ctx.restore();
+  }
+
+  function drawCourier() {
+    if (!state.courier.active || state.courier.path.length < 2) return;
+
+    const distance = state.courier.distance;
+    const segment = Math.min(Math.floor(distance), state.courier.path.length - 2);
+    const progress = distance - segment;
+    const from = state.courier.path[segment];
+    const to = state.courier.path[segment + 1];
+    const x = GRID_X + (from.col + 0.5 + (to.col - from.col) * progress) * TILE_SIZE;
+    const y = GRID_Y + (from.row + 0.5 + (to.row - from.row) * progress) * TILE_SIZE;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(state.elapsed * 8) * 0.06);
+    ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = "#f0d793";
+    ctx.fillRect(-13, -10, 26, 20);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#10261e";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-13, -10, 26, 20);
+    ctx.beginPath();
+    ctx.moveTo(-13, -10);
+    ctx.lineTo(0, 1);
+    ctx.lineTo(13, -10);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -2232,9 +2386,15 @@
       ctx.save();
       ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
       ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
-      ctx.fill();
+      if (p.confetti) {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, TAU);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -2278,6 +2438,7 @@
     for (const c of stationary) drawClock(c);
     for (const c of moving) drawClock(c);
 
+    drawCourier();
     drawFX();
     ctx.restore();
   }
