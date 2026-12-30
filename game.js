@@ -245,14 +245,16 @@
   // ---------------------------------------------------------
   const CHARTS = [
     {
-      name: "Dawn Break",
-      subtitle: "Fold the vertical crease to awaken your first dry twin.",
+      name: "The First Fold",
+      subtitle: "Quiet Paper Village",
+      theme: "village",
+      deliveries: 1,
       axes: ["v"],
-      timeLimit: 55,
-      hint: "Press SPACE to fold & flood the dry clock, then chime both inside the golden arc.",
+      timeLimit: 38,
+      hint: "Quiet Paper Village · Fold the chart (SPACE) to flood the dry clock, then chime 1 delivery.",
       clocks: [
-        { nx: -0.52, ny: 0.0, filled: true, speed: 0.95, arcWidth: 1.05, targetAngle: -Math.PI / 2, startAngle: 0.6 },
-        { nx: 0.52, ny: 0.0, filled: false, speed: -0.95, arcWidth: 1.05, targetAngle: -Math.PI / 2, startAngle: -2.0 },
+        { nx: -0.52, ny: 0.0, filled: true, speed: 0.9, arcWidth: 1.1, targetAngle: -Math.PI / 2, startAngle: 0.6 },
+        { nx: 0.52, ny: 0.0, filled: false, speed: -0.9, arcWidth: 1.1, targetAngle: -Math.PI / 2, startAngle: -2.0 },
       ],
     },
     {
@@ -627,6 +629,8 @@
     const def = buildChart(levelNum);
     state.level = levelNum;
     state.chartName = def.name;
+    state.theme = def.theme || "default";
+    state.targetDeliveries = def.deliveries || def.clocks.length;
     state.lives = state.maxLives;
     state.routeCheckNote = "";
     state.routeCheckTone = "";
@@ -1050,7 +1054,8 @@
       updateHUD();
 
       // Check chart clear
-      if (state.clocks.every((c) => c.locked)) {
+      const lockedNow = state.clocks.filter((c) => c.locked).length;
+      if (lockedNow >= state.targetDeliveries) {
         triggerLevelClear();
       }
     } else {
@@ -1159,11 +1164,12 @@
   // ---------------------------------------------------------
   function updateHUD() {
     const lockedCount = state.clocks.filter((c) => c.locked).length;
+    const goalCount = state.targetDeliveries || state.clocks.length;
     const dryCount = state.clocks.filter((c) => !c.filled).length;
 
     hudChapterTag.textContent = `CHAPTER ${toRoman(state.level)}`;
     hudLevelName.textContent = state.chartName || `Chart ${state.level}`;
-    hudDeliveries.textContent = `${lockedCount} / ${state.clocks.length}`;
+    hudDeliveries.textContent = `${Math.min(lockedCount, goalCount)} / ${goalCount}`;
     hudTideClock.textContent = formatClock(state.timeLeft);
 
     const pips = hudLives.querySelectorAll(".life-pip");
@@ -1182,7 +1188,7 @@
     if (state.routeCheckTimer > 0 && state.routeCheckNote) {
       routeText = state.routeCheckNote;
       routeTone = state.routeCheckTone;
-    } else if (lockedCount === state.clocks.length && state.clocks.length > 0) {
+    } else if (lockedCount >= goalCount && goalCount > 0) {
       routeText = "Verified!";
       routeTone = "verified";
     } else if (dryCount === 0) {
