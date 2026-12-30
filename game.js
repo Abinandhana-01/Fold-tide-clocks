@@ -251,6 +251,19 @@
       deliveries: 1,
       axes: ["v"],
       timeLimit: 38,
+      gridCols: 7,
+      gridRows: 5,
+      route: [
+        [0, 2],
+        [1, 2],
+        [2, 2],
+        [2, 1],
+        [3, 1],
+        [4, 1],
+        [4, 2],
+        [5, 2],
+        [6, 2],
+      ],
       hint: "Quiet Paper Village · Fold the chart (SPACE) to flood the dry clock, then chime 1 delivery.",
       clocks: [
         { nx: -0.52, ny: 0.0, filled: true, speed: 0.9, arcWidth: 1.1, targetAngle: -Math.PI / 2, startAngle: 0.6 },
@@ -637,6 +650,9 @@
     state.theme = def.theme || "default";
     state.rotateArcs = Boolean(def.rotateArcs);
     state.targetDeliveries = def.deliveries || def.clocks.length;
+    state.route = Array.isArray(def.route) ? def.route : null;
+    state.gridCols = def.gridCols || 7;
+    state.gridRows = def.gridRows || 5;
     state.lives = state.maxLives;
     state.routeCheckNote = "";
     state.routeCheckTone = "";
@@ -1440,6 +1456,11 @@
     ctx.stroke();
     ctx.restore();
 
+    // Subtle grid route path overlay (when defined for the chart)
+    if (state.route && state.route.length > 1) {
+      drawRoutePath();
+    }
+
     // Subtle fold-pairing guide arcs between dry & full twins when unfolded
     if (p < 0.25 && state.mode === "playing") {
       drawPairingGuides();
@@ -1482,6 +1503,67 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawRoutePath() {
+    const { cx, cy, boardW, boardH } = layout;
+    const cols = state.gridCols || 7;
+    const rows = state.gridRows || 5;
+    const padX = boardW * 0.44;
+    const padY = boardH * 0.4;
+    const stepX = (padX * 2) / Math.max(1, cols - 1);
+    const stepY = (padY * 2) / Math.max(1, rows - 1);
+
+    const toXY = (col, row) => [
+      cx - padX + col * stepX,
+      cy - padY + row * stepY,
+    ];
+
+    ctx.save();
+
+    // Subtle grid reference points
+    ctx.fillStyle = "rgba(245, 237, 217, 0.14)";
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        const [gx, gy] = toXY(c, r);
+        ctx.beginPath();
+        ctx.arc(gx, gy, 2.1, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Gilded dotted route line connecting exact (column, row) coordinates
+    ctx.strokeStyle = "rgba(240, 215, 147, 0.52)";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    state.route.forEach(([c, r], idx) => {
+      const [px, py] = toXY(c, r);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Waypoint nodes with subtle start/end seals
+    state.route.forEach(([c, r], idx) => {
+      const [px, py] = toXY(c, r);
+      const isStart = idx === 0;
+      const isEnd = idx === state.route.length - 1;
+      ctx.beginPath();
+      ctx.arc(px, py, isStart || isEnd ? 5.5 : 3.2, 0, TAU);
+      ctx.fillStyle = isEnd ? "#6fd3bd" : isStart ? "#f0d793" : "rgba(245, 237, 217, 0.65)";
+      ctx.fill();
+      if (isStart || isEnd) {
+        ctx.strokeStyle = "#10261e";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    });
 
     ctx.restore();
   }
